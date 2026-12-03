@@ -2,8 +2,8 @@ import hashlib
 
 import pytest
 
-from tuya_consumer import MQTTEndpoint, make_client_id, mqtt_password
-from tuya_consumer.devices import _homes, _local_key
+from tuya_consumer import MQTTEndpoint, TuyaProtocolError, make_client_id, mqtt_password
+from tuya_consumer.devices import _devices, _home_ids, _require_key
 
 
 def test_mqtt_credentials():
@@ -15,8 +15,21 @@ def test_mqtt_credentials():
 
 
 def test_home_device_parse():
-    assert _homes({"result": [{"gid": 2}, {"gid": 9}, {}]}) == [2, 9]
-    assert _local_key({"result": [{"devId": "mydev", "localKey": "1" * 16}]}, "mydev") == "1" * 16
-    assert _local_key({"result": [{"devId": "other", "localKey": "1" * 16}]}, "mydev") is None
-    with pytest.raises(ValueError):
-        _local_key({"result": [{"devId": "mydev", "localKey": "<REDACTED>"}]}, "mydev")
+    assert _home_ids({"result": [{"gid": 2}, {"gid": 9}, {"gid": 2}, {}]}) == [2, 9]
+    found = _devices(
+        {"result": [
+            {"devId": "mydev", "localKey": "1" * 16, "name": "Thermostat", "productId": "p1"},
+            {"devId": "nokey", "localKey": "<REDACTED>"},
+            {},
+        ]},
+        7,
+    )
+    assert [(d.dev_id, d.home_id, d.name, d.product_id) for d in found] == [
+        ("mydev", 7, "Thermostat", "p1"), ("nokey", 7, None, None),
+    ]
+    assert "1" * 16 not in repr(found)
+    assert _require_key(found, "mydev") == "1" * 16
+    with pytest.raises(TuyaProtocolError):
+        _require_key(found, "nokey")
+    with pytest.raises(LookupError):
+        _require_key(found, "absent")

@@ -1,8 +1,8 @@
 """Unofficial Tuya Smart consumer API + MQTT 2.3 protocol toolkit."""
 from .auth import authenticate, async_authenticate
 from .devices import (
-    async_discover_mqtt_endpoint, async_find_local_key,
-    discover_mqtt_endpoint, find_local_key,
+    Device, async_discover_mqtt_endpoint, async_find_local_key, async_list_devices,
+    async_list_homes, discover_mqtt_endpoint, find_local_key, list_devices, list_homes,
 )
 from .exceptions import (
     TuyaAPIError, TuyaAuthError, TuyaConnectionError, TuyaError, TuyaProtocolError,
@@ -22,6 +22,7 @@ from .regions import REGIONS
 from .session import TuyaSession
 
 __all__ = [
+    "Device", "async_list_devices", "async_list_homes", "list_devices", "list_homes",
     "TuyaAuthError",
     "REGIONS", "TUYA_SMART", "AppProfile", "ClientInfo", "get_profile", "register_profile",
     "TuyaConnectionError", "TuyaError", "TuyaProtocolError", "TuyaTimeoutError",
