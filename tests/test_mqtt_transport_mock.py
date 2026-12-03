@@ -1,86 +1,137 @@
-"""Offline smoke-test of MQTT transport using an in-memory paho replacement."""
-from __future__ import annotations
+"""Offline tests of the MQTT transport."""
+from types import SimpleNamespace
 
-from types import ModuleType, SimpleNamespace
-import sys
+import pytest
 
-from tuya_consumer import MQTTEndpoint, TuyaMQTTClient, TuyaSession, decode_frame, encode_frame
+from tuya_consumer import (
+    MQTTEndpoint,
+    TuyaConnectionError,
+    TuyaMQTTClient,
+    TuyaProtocolError,
+    TuyaSession,
+    decode_frame,
+    encode_frame,
+    mqtt_password,
+)
+
+KEY = "0123456789abcdef"
 
 
-def test_mocked_mqtt_connect_subscribe_inbound_and_publish(monkeypatch):
-    fake = ModuleType("paho.mqtt.client")
-    fake.CallbackAPIVersion = SimpleNamespace(VERSION2=object())
-    fake.MQTTv311 = object()
-    fake.MQTT_ERR_SUCCESS = 0
+def make_session(**changes):
+    fields = {
+        "sid": "dummy-sid", "ecode": "dummy-ecode", "device_id": "a" * 44,
+        "api_url": "https://a1.tuyaeu.com/api.json", "country_code": "1",
+    }
+    return TuyaSession(**{**fields, **changes})
 
-    class FakeMessageInfo:
-        rc = 0
-        def wait_for_publish(self, timeout=None):
-            pass
-        def is_published(self):
-            return True
 
-    class FakeClient:
-        def __init__(self, **kwargs):
-            self.kwargs = kwargs
-            self.calls = []
-            self.subscriptions = []
-        def username_pw_set(self, *args):
-            self.calls.append("auth")
-        def tls_set_context(self, ctx):
-            self.calls.append("tls")
-        def reconnect_delay_set(self, **kwargs):
-            pass
-        def connect(self, *args, **kwargs):
-            self.calls.append("connect")
-        def loop_start(self):
-            self.on_connect(self, None, None, 0, None)
-            for mid in [mid for _topic, mid in self.subscriptions]:
-                self.on_subscribe(self, None, mid, [1], None)
-        def subscribe(self, topic, qos):
-            mid = len(self.subscriptions) + 1
-            self.subscriptions.append((topic, mid))
-            return 0, mid
-        def publish(self, topic, data, qos, retain):
-            self.published = (topic, data, qos, retain)
-            return FakeMessageInfo()
-        def disconnect(self):
-            self.calls.append("disconnect")
-        def loop_stop(self):
-            self.calls.append("stop")
-
-    fake.Client = FakeClient
-    monkeypatch.setitem(sys.modules, "paho", ModuleType("paho"))
-    monkeypatch.setitem(sys.modules, "paho.mqtt", ModuleType("paho.mqtt"))
-    monkeypatch.setitem(sys.modules, "paho.mqtt.client", fake)
-
-    session = TuyaSession(
-        sid="dummy-sid", ecode="dummy-ecode", device_id="a" * 44,
-        api_url="https://a1.tuyaeu.com/api.json", country_code="1",
+def make_client(**callbacks):
+    return TuyaMQTTClient(
+        make_session(), MQTTEndpoint("m1.example.invalid", 8883, "uid"), **callbacks
     )
-    key = "0123456789abcdef"
+
+
+def inbound(client, dev_id="beok", payload=None):
+    if payload is None:
+        payload = encode_frame(
+            local_key=KEY, sequence=23, origin=1, protocol=4, data={"dps": {"3": 235}}
+        )
+    message = SimpleNamespace(topic=f"smart/mb/in/{dev_id}", payload=payload)
+    client._mqtt.on_message(client._mqtt, None, message)
+
+
+def test_connect_subscribe_inbound_and_publish(fake_paho):
     updates = []
-    client = TuyaMQTTClient(
-        session, MQTTEndpoint("m1.example.invalid", 8883, "uid"),
-        on_update=lambda dev_id, frame: updates.append((dev_id, frame.message)),
-    )
-    client.subscribe_device("beok", key)
+    client = make_client(on_update=lambda dev_id, frame: updates.append((dev_id, frame.dps)))
+    client.subscribe_device("beok", KEY)
     client.connect(timeout=0.2)
     assert client._mqtt.subscriptions[0][0] == "smart/mb/in/beok"
-    message = SimpleNamespace(
-        topic="smart/mb/in/beok",
-        payload=encode_frame(local_key=key, sequence=23, origin=1, protocol=4,
-                             data={"dps": {"3": 235}}),
-    )
-    client._mqtt.on_message(client._mqtt, None, message)
-    assert updates[0] == ("beok", {"data": {"dps": {"3": 235}}, "protocol": 4,
-                                   "t": updates[0][1]["t"]})
+    inbound(client)
+    assert updates == [("beok", {"3": 235})]
 
     sequence, origin = client.set_dps("beok", {"3": 215}, timeout=0.1)
     topic, payload, qos, retain = client._mqtt.published
-    frame = decode_frame(payload, key)
+    frame = decode_frame(payload, KEY)
     assert (topic, qos, retain) == ("smart/mb/out/beok", 1, False)
-    assert frame.sequence == sequence == 3
-    assert frame.origin == origin
-    assert frame.message["data"] == {"dps": {"3": 215}}
+    assert (frame.sequence, frame.origin) == (sequence, origin) == (3, origin)
+    assert frame.dps == {"3": 215}
     client.close()
+
+
+def test_unsubscribe_stops_updates(fake_paho):
+    updates = []
+    client = make_client(on_update=lambda *args: updates.append(args))
+    client.subscribe_device("beok", KEY)
+    with client:
+        client.unsubscribe_device("beok")
+        inbound(client)
+        assert client._mqtt.unsubscribed == ["smart/mb/in/beok"]
+        with pytest.raises(KeyError):
+            client.set_dps("beok", {"3": 1})
+    assert updates == []
+
+
+def test_blocking_calls_are_refused_inside_callbacks(fake_paho):
+    outcomes = []
+
+    def on_update(dev_id, frame):
+        with pytest.raises(RuntimeError, match="deadlock"):
+            client.set_dps(dev_id, {"3": 1})
+        with pytest.raises(RuntimeError, match="deadlock"):
+            client.close()
+        outcomes.append(client.set_dps(dev_id, {"3": 1}, wait=False))
+
+    client = make_client(on_update=on_update, on_error=lambda *args: outcomes.append(args))
+    client.subscribe_device("beok", KEY)
+    with client:
+        inbound(client)
+    assert len(outcomes) == 1 and outcomes[0][0] == 3
+
+
+def test_update_session_reconnects_with_new_credentials(fake_paho):
+    client = make_client()
+    client.subscribe_device("beok", KEY)
+    with client:
+        client.set_dps("beok", {"3": 1})
+        old = client._mqtt
+        client.update_session(make_session(sid="new-sid", ecode="new-ecode"))
+        assert not old.running
+        assert client.connected
+        assert client._mqtt.auth == ("new-sid", mqtt_password("new-ecode"))
+        assert client._mqtt.subscriptions[0][0] == "smart/mb/in/beok"
+        assert client.set_dps("beok", {"3": 2})[0] == 4
+    with pytest.raises(ValueError):
+        client.update_session(make_session(device_id="b" * 44))
+
+
+def test_connection_callbacks_and_decode_errors(fake_paho):
+    events = []
+    client = make_client(
+        on_connect=lambda: events.append("up"),
+        on_disconnect=lambda reason: events.append("down"),
+        on_error=lambda dev_id, exc: events.append((dev_id, type(exc))),
+    )
+    client.subscribe_device("beok", KEY)
+    client.connect(timeout=0.2)
+    inbound(client, payload=b"2.3" + b"\x00" * 60)
+    client._mqtt.on_disconnect(client._mqtt, None, None, "lost", None)
+    assert not client.connected
+    with pytest.raises(TuyaConnectionError):
+        client.set_dps("beok", {"3": 1})
+    client.close()
+    assert events == ["up", ("beok", TuyaProtocolError), "down"]
+
+
+def test_rejected_suback_fails_connect_immediately(fake_paho):
+    fake_paho.Client.suback = [128]
+    client = make_client()
+    client.subscribe_device("beok", KEY)
+    with pytest.raises(TuyaConnectionError, match="SUBACK rejected"):
+        client.connect(timeout=5)
+    assert not client.connected
+
+
+@pytest.mark.parametrize("dev_id", ["", "a/b", "#", "+"])
+def test_wildcard_device_ids_are_rejected(fake_paho, dev_id):
+    with pytest.raises(ValueError):
+        make_client().subscribe_device(dev_id, KEY)

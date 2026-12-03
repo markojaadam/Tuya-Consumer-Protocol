@@ -1,27 +1,54 @@
-"""Optional paho-mqtt based Tuya Smart MQTT 3.1.1 TLS transport.
+"""paho-mqtt based TLS transport (optional dependency, MQTT 3.1.1, QoS 1).
 
-This module does NOT know device-specific DP meanings, so it can be reused
-by tuya_raw/HA. Users own the callbacks; they run on paho's network thread.
+Device-specific DP meanings are deliberately out of scope. Callbacks run on
+paho's network thread; calls that wait for an acknowledgement are refused there
+because they could never complete.
 """
 from __future__ import annotations
 
-from collections.abc import Callable
 import secrets
 import ssl
 import threading
+from collections.abc import Callable, Iterator
+from contextlib import contextmanager
 from typing import Any
 
-from .exceptions import TuyaConnectionError, TuyaTimeoutError
-from .mqtt23 import MQTT23Frame, SandO, decode_frame, encode_frame
+from .exceptions import TuyaConnectionError, TuyaProtocolError, TuyaTimeoutError
+from .mqtt23 import PREFIX, MQTT23Frame, SandO, decode_frame, encode_frame
 from .mqtt_auth import MQTTEndpoint, make_client_id, mqtt_password
-from .profiles import get_profile
+from .profiles import AppProfile, get_profile
 from .session import TuyaSession
 
 MQTTUpdateCallback = Callable[[str, MQTT23Frame], None]
-ErrorCallback = Callable[[str, Exception], None]
+ErrorCallback = Callable[["str | None", Exception], None]
+
+_IN_PREFIX = "smart/mb/in/"
+_OUT_PREFIX = "smart/mb/out/"
+
+
+class _Subscription:
+    def __init__(self) -> None:
+        self.done = threading.Event()
+        self.error: str | None = None
+
+    def reset(self) -> None:
+        self.done.clear()
+        self.error = None
+
+    def wait(self, timeout: float) -> None:
+        if not self.done.wait(timeout):
+            raise TuyaTimeoutError("MQTT SUBACK timeout")
+        if self.error:
+            raise TuyaConnectionError(self.error)
 
 
 class TuyaMQTTClient:
+    """Subscribe to device updates and publish commands.
+
+    ``on_error`` receives ``(dev_id_or_None, exception)``. ``on_disconnect``
+    receives the reason as text and is not called for ``close()``.
+    """
+
     def __init__(
         self,
         session: TuyaSession,
@@ -29,172 +56,294 @@ class TuyaMQTTClient:
         *,
         on_update: MQTTUpdateCallback | None = None,
         on_error: ErrorCallback | None = None,
+        on_connect: Callable[[], None] | None = None,
+        on_disconnect: Callable[[str], None] | None = None,
         client_suffix: str | None = None,
+        profile: AppProfile | None = None,
+        tls_context: ssl.SSLContext | None = None,
     ) -> None:
         try:
             import paho.mqtt.client as mqtt
         except ImportError as exc:
-            raise ImportError("Install optional dependency: pip install 'tuya-consumer-protocol[mqtt]'") from exc
+            raise ImportError(
+                "Install the optional dependency: pip install 'tuya-consumer-protocol[mqtt]'"
+            ) from exc
 
         self._mqtt_module = mqtt
         self._session = session
         self._endpoint = endpoint
         self._on_update = on_update
         self._on_error = on_error
+        self._on_connect_cb = on_connect
+        self._on_disconnect_cb = on_disconnect
+        self._profile = profile or get_profile(session.profile)
+        self._tls_context = tls_context
         self._keys: dict[str, str] = {}
-        self._lock = threading.RLock()
-        self._connected = threading.Event()
-        self._subscriptions: dict[str, threading.Event] = {}
+        self._subscriptions: dict[str, _Subscription] = {}
         self._pending_mid: dict[int, str] = {}
+        self._lock = threading.RLock()
+        self._callback_context = threading.local()
+        self._connack = threading.Event()
+        self._connected = threading.Event()
         self._connection_error: str | None = None
         self._started = False
+        self._closing = False
         self._sand_o = SandO()
-
-        # Fresh login => fresh app device identity. An additional random MQTT
-        # suffix allows multiple testing clients sharing an existing session.
         suffix = client_suffix or f"PY{secrets.token_hex(5)}"
         self.client_id = make_client_id(
-            session.device_id, endpoint.uid, suffix, profile=get_profile(session.profile)
+            session.device_id, endpoint.uid, suffix, profile=self._profile
         )
-        self._mqtt = mqtt.Client(
+        self._mqtt = self._new_paho_client()
+
+    @property
+    def connected(self) -> bool:
+        return self._connected.is_set()
+
+    def _new_paho_client(self) -> Any:
+        mqtt = self._mqtt_module
+        client = mqtt.Client(
             callback_api_version=mqtt.CallbackAPIVersion.VERSION2,
             client_id=self.client_id,
             clean_session=True,
             protocol=mqtt.MQTTv311,
             transport="tcp",
         )
-        self._mqtt.username_pw_set(session.sid, mqtt_password(session.ecode))
-        self._mqtt.tls_set_context(ssl.create_default_context())
-        self._mqtt.reconnect_delay_set(min_delay=1, max_delay=10)
-        self._mqtt.on_connect = self._on_connect
-        self._mqtt.on_subscribe = self._on_subscribe
-        self._mqtt.on_message = self._on_message
-        self._mqtt.on_disconnect = self._on_disconnect
+        client.username_pw_set(self._session.sid, mqtt_password(self._session.ecode))
+        client.tls_set_context(self._tls_context or ssl.create_default_context())
+        client.reconnect_delay_set(min_delay=1, max_delay=10)
+        client.on_connect = self._handle_connect
+        client.on_subscribe = self._handle_subscribe
+        client.on_message = self._handle_message
+        client.on_disconnect = self._handle_disconnect
+        return client
 
-    def _on_connect(self, client: Any, userdata: Any, flags: Any, reason_code: Any, properties: Any) -> None:
+    @contextmanager
+    def _in_callback(self) -> Iterator[None]:
+        self._callback_context.active = True
+        try:
+            yield
+        finally:
+            self._callback_context.active = False
+
+    def _refuse_in_callback(self, what: str) -> None:
+        if getattr(self._callback_context, "active", False):
+            raise RuntimeError(f"{what} would deadlock inside an MQTT callback")
+
+    def _report(self, dev_id: str | None, exc: Exception) -> None:
+        if self._on_error:
+            self._on_error(dev_id, exc)
+
+    def _notify(self, callback: Callable[..., None] | None, *args: Any) -> None:
+        """Run a user callback without letting it kill paho's network thread."""
+        if callback is None:
+            return
+        with self._in_callback():
+            try:
+                callback(*args)
+            except Exception as exc:
+                self._report(None, exc)
+
+    def _handle_connect(
+        self, client: Any, userdata: Any, flags: Any, reason_code: Any, properties: Any
+    ) -> None:
         if reason_code != 0:
             self._connection_error = f"MQTT CONNACK rejected: {reason_code}"
+            self._connack.set()
+            if self._started and not self._closing:
+                self._notify(self._on_error, None, TuyaConnectionError(self._connection_error))
             return
         with self._lock:
+            self._connection_error = None
             self._connected.set()
+            self._connack.set()
             for dev_id in self._keys:
                 self._subscribe_locked(dev_id)
+        self._notify(self._on_connect_cb)
 
     def _subscribe_locked(self, dev_id: str) -> None:
-        event = self._subscriptions.setdefault(dev_id, threading.Event())
-        event.clear()
-        rc, mid = self._mqtt.subscribe(f"smart/mb/in/{dev_id}", qos=1)
+        subscription = self._subscriptions[dev_id]
+        subscription.reset()
+        rc, mid = self._mqtt.subscribe(_IN_PREFIX + dev_id, qos=1)
         if rc != self._mqtt_module.MQTT_ERR_SUCCESS:
-            self._connection_error = f"MQTT subscribe failed (rc={rc})"
+            subscription.error = f"MQTT subscribe failed (rc={rc})"
+            subscription.done.set()
             return
         self._pending_mid[mid] = dev_id
 
-    def _on_subscribe(
+    def _handle_subscribe(
         self, client: Any, userdata: Any, mid: int, reason_codes: Any, properties: Any
     ) -> None:
-        if not reason_codes or any(getattr(rc, "value", rc) >= 128 for rc in reason_codes):
-            self._connection_error = "MQTT SUBACK rejected"
-            return
         with self._lock:
-            device_id = self._pending_mid.pop(mid, None)
-            if device_id is not None:
-                self._subscriptions[device_id].set()
+            dev_id = self._pending_mid.pop(mid, None)
+            subscription = self._subscriptions.get(dev_id) if dev_id else None
+            if subscription is None:
+                return
+            if not reason_codes or any(getattr(rc, "value", rc) >= 128 for rc in reason_codes):
+                subscription.error = "MQTT SUBACK rejected"
+            subscription.done.set()
+        if subscription.error:
+            self._notify(self._on_error, dev_id, TuyaConnectionError(subscription.error))
 
-    def _on_message(self, client: Any, userdata: Any, msg: Any) -> None:
-        prefix = "smart/mb/in/"
-        if not msg.topic.startswith(prefix):
+    def _handle_message(self, client: Any, userdata: Any, msg: Any) -> None:
+        if not msg.topic.startswith(_IN_PREFIX):
             return
-        dev_id = msg.topic[len(prefix):]
+        dev_id = msg.topic[len(_IN_PREFIX):]
         with self._lock:
             local_key = self._keys.get(dev_id)
-        if local_key is None or not msg.payload.startswith(b"2.3"):
-            return  # 2.2 and other formats intentionally unsupported in v0.1
-        try:
-            frame = decode_frame(msg.payload, local_key)
-            if self._on_update:
-                self._on_update(dev_id, frame)
-        except Exception as exc:
-            if self._on_error:
-                self._on_error(dev_id, exc)
+        if local_key is None or not msg.payload.startswith(PREFIX):
+            return  # only protocol 2.3 is supported
+        with self._in_callback():
+            try:
+                frame = decode_frame(msg.payload, local_key)
+                if self._on_update:
+                    self._on_update(dev_id, frame)
+            except Exception as exc:
+                self._report(dev_id, exc)
 
-    def _on_disconnect(
+    def _handle_disconnect(
         self, client: Any, userdata: Any, flags: Any, reason_code: Any, properties: Any
     ) -> None:
-        self._connected.clear()
+        was_connected = self._connected.is_set()
         with self._lock:
-            for event in self._subscriptions.values():
-                event.clear()
+            self._connected.clear()
+            self._pending_mid.clear()
+            for subscription in self._subscriptions.values():
+                subscription.reset()
+        if was_connected and not self._closing:
+            self._notify(self._on_disconnect_cb, str(reason_code))
 
     def subscribe_device(self, dev_id: str, local_key: str, *, timeout: float = 15) -> None:
-        """Register a device. If connected, wait until SUBACK or raise."""
-        if not dev_id or len(local_key.encode("utf-8")) not in (16, 24, 32):
-            raise ValueError("Invalid device ID or localKey")
+        """Register a device. When connected, wait for the SUBACK.
+
+        When not connected, the subscription is made on the next (re)connect.
+        """
+        if not dev_id or any(c in dev_id for c in "/+#"):
+            raise ValueError("Invalid device ID")
+        if len(local_key.encode("utf-8")) not in (16, 24, 32):
+            raise ValueError("Invalid localKey")
+        if self.connected:
+            self._refuse_in_callback("subscribe_device")
         with self._lock:
             self._keys[dev_id] = local_key
-            event = self._subscriptions.setdefault(dev_id, threading.Event())
-            connected = self._connected.is_set()
+            subscription = self._subscriptions.setdefault(dev_id, _Subscription())
+            connected = self.connected
             if connected:
                 self._subscribe_locked(dev_id)
-        if connected and not event.wait(timeout):
-            raise TuyaTimeoutError(self._connection_error or "MQTT SUBACK timeout")
+        if connected:
+            subscription.wait(timeout)
+
+    def unsubscribe_device(self, dev_id: str) -> None:
+        with self._lock:
+            self._keys.pop(dev_id, None)
+            self._subscriptions.pop(dev_id, None)
+            if self.connected:
+                self._mqtt.unsubscribe(_IN_PREFIX + dev_id)
 
     def connect(self, *, timeout: float = 15) -> None:
+        """Connect and wait until all registered devices are subscribed."""
+        self._refuse_in_callback("connect")
         if self._started:
             raise RuntimeError("MQTT client already started")
         self._started = True
+        self._closing = False
+        self._connection_error = None
+        self._connack.clear()
         try:
-            self._mqtt.connect(self._endpoint.host, self._endpoint.port, keepalive=60)
+            try:
+                self._mqtt.connect(self._endpoint.host, self._endpoint.port, keepalive=60)
+            except OSError as exc:
+                raise TuyaConnectionError(f"MQTT connect failed: {type(exc).__name__}") from exc
             self._mqtt.loop_start()
-            if not self._connected.wait(timeout):
-                raise TuyaTimeoutError(self._connection_error or "MQTT CONNACK timeout")
+            if not self._connack.wait(timeout):
+                raise TuyaTimeoutError("MQTT CONNACK timeout")
+            if self._connection_error:
+                raise TuyaConnectionError(self._connection_error)
             with self._lock:
-                events = list(self._subscriptions.values())
-            for event in events:
-                if not event.wait(timeout):
-                    raise TuyaTimeoutError(self._connection_error or "MQTT SUBACK timeout")
+                subscriptions = list(self._subscriptions.values())
+            for subscription in subscriptions:
+                subscription.wait(timeout)
         except Exception:
             self.close()
             raise
 
-    def publish_device(
-        self, dev_id: str, *, protocol: int, data: Any,
-        timeout: float = 15,
-    ) -> tuple[int, int]:
-        """Send a Tuya 2.3 frame. Returns (sequence, origin) after MQTT PUBACK.
+    def update_session(self, session: TuyaSession, *, timeout: float = 15) -> None:
+        """Adopt a renewed SID/ECODE, reconnecting if the client was started.
 
-        MQTT PUBACK means broker receipt, not that the device applied the DP.
+        Subscriptions and the sequence counter are kept.
         """
-        if not self._connected.is_set():
+        self._refuse_in_callback("update_session")
+        if session.device_id != self._session.device_id:
+            raise ValueError("The renewed session must keep the same device_id")
+        restart = self._started
+        self.close()
+        self._session = session
+        self._mqtt = self._new_paho_client()
+        if restart:
+            self.connect(timeout=timeout)
+
+    def publish_device(
+        self, dev_id: str, *, protocol: int, data: Any, timeout: float = 15, wait: bool = True
+    ) -> tuple[int, int]:
+        """Send one 2.3 frame and return ``(sequence, origin)``.
+
+        With ``wait=True`` this blocks until the broker's PUBACK, which does not
+        mean the device applied the change. Use ``wait=False`` inside callbacks.
+        """
+        if wait:
+            self._refuse_in_callback("publish_device(wait=True)")
+        if not self.connected:
             raise TuyaConnectionError("MQTT is not connected")
         with self._lock:
             local_key = self._keys.get(dev_id)
-        if not local_key:
-            raise KeyError("Subscribe/register the device with its localKey first")
+        if local_key is None:
+            raise KeyError("Register the device with subscribe_device() first")
         sequence, origin = self._sand_o.next()
-        raw = encode_frame(
-            local_key=local_key, sequence=sequence, origin=origin,
-            protocol=protocol, data=data,
-        )
-        info = self._mqtt.publish(f"smart/mb/out/{dev_id}", raw, qos=1, retain=False)
+        try:
+            payload = encode_frame(
+                local_key=local_key, sequence=sequence, origin=origin,
+                protocol=protocol, data=data,
+            )
+        except TypeError as exc:
+            raise TuyaProtocolError("Data is not JSON serializable") from exc
+        info = self._mqtt.publish(_OUT_PREFIX + dev_id, payload, qos=1, retain=False)
         if info.rc != self._mqtt_module.MQTT_ERR_SUCCESS:
             raise TuyaConnectionError(f"MQTT PUBLISH failed (rc={info.rc})")
-        info.wait_for_publish(timeout=timeout)
-        if not info.is_published():
-            raise TuyaTimeoutError("MQTT PUBACK timeout")
+        if wait:
+            try:
+                info.wait_for_publish(timeout=timeout)
+                published = info.is_published()
+            except (RuntimeError, ValueError) as exc:
+                raise TuyaConnectionError("MQTT PUBLISH failed") from exc
+            if not published:
+                raise TuyaTimeoutError("MQTT PUBACK timeout")
         return sequence, origin
 
-    def set_dps(self, dev_id: str, dps: dict[str, Any], *, timeout: float = 15) -> tuple[int, int]:
-        return self.publish_device(dev_id, protocol=5, data={"dps": dps}, timeout=timeout)
+    def set_dps(
+        self, dev_id: str, dps: dict[str, Any], *, timeout: float = 15, wait: bool = True
+    ) -> tuple[int, int]:
+        return self.publish_device(
+            dev_id, protocol=5, data={"dps": dps}, timeout=timeout, wait=wait
+        )
 
-    def signal_query(self, dev_id: str, *, timeout: float = 15) -> tuple[int, int]:
-        return self.publish_device(dev_id, protocol=22, data={"reqType": "sigQry"}, timeout=timeout)
+    def signal_query(
+        self, dev_id: str, *, timeout: float = 15, wait: bool = True
+    ) -> tuple[int, int]:
+        return self.publish_device(
+            dev_id, protocol=22, data={"reqType": "sigQry"}, timeout=timeout, wait=wait
+        )
 
     def close(self) -> None:
+        self._refuse_in_callback("close")
+        self._closing = True
         if self._started:
             self._mqtt.disconnect()
             self._mqtt.loop_stop()
             self._started = False
-        self._connected.clear()
+        with self._lock:
+            self._connected.clear()
+            self._pending_mid.clear()
+            for subscription in self._subscriptions.values():
+                subscription.reset()
 
     def __enter__(self) -> TuyaMQTTClient:
         self.connect()
