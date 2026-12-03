@@ -1,11 +1,14 @@
-"""Read-only MQTT monitoring. Example: python examples/monitor.py --dev-id DEVICE_ID"""
+"""Read-only MQTT monitoring: python examples/monitor.py --dev-id DEVICE_ID"""
 import argparse
 import json
 import time
 
 from tuya_consumer import (
-    TuyaHTTPClient, TuyaMQTTClient, TuyaSession,
-    discover_mqtt_endpoint, find_local_key,
+    TuyaHTTPClient,
+    TuyaMQTTClient,
+    TuyaSession,
+    discover_mqtt_endpoint,
+    find_local_key,
 )
 
 parser = argparse.ArgumentParser()
@@ -21,15 +24,14 @@ with TuyaHTTPClient(session=session) as http:
     key = find_local_key(http, args.dev_id, gid=args.gid)
 
 
-def on_update(device_id, frame):
-    print(device_id, "sequence=", frame.sequence, "origin=", frame.origin,
-          "data=", json.dumps(frame.message, ensure_ascii=False))
+def on_update(dev_id, frame):
+    print(dev_id, frame.sequence, frame.origin, json.dumps(frame.message, ensure_ascii=False))
 
 
-client = TuyaMQTTClient(session, endpoint, on_update=on_update)
+client = TuyaMQTTClient(
+    session, endpoint, on_update=on_update,
+    on_error=lambda dev_id, exc: print("error", dev_id, exc),
+)
 client.subscribe_device(args.dev_id, key)
-try:
-    with client:
-        time.sleep(args.seconds)
-finally:
-    client.close()
+with client:
+    time.sleep(args.seconds)

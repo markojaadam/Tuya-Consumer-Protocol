@@ -1,150 +1,144 @@
 # tuya-consumer-protocol
 
-**Unofficial**, experimental Python 3.10+ protocol toolkit for the Tuya Smart **consumer** Android API (`et=3`) and MQTT application protocol **2.3**.
+**Unofficial**, experimental Python 3.10+ client for the Tuya consumer app HTTP API (`et=3`) and MQTT application protocol **2.3**. It logs in with an ordinary app account, so no Tuya IoT developer account is needed.
 
-It uses the working consumer login/MQTT capture protocol and **does not need a Tuya IoT developer-cloud account**. Intended as a reusable transport/crypto dependency for Home Assistant `tuya_raw`, initially for BEOK, SALCAR, Immax and Tuya IR emitters. Device-specific DP schemas and IR command formats are deliberately **outside** the core package.
+Not affiliated with or endorsed by Tuya.
 
-> **Status:** HTTP/MQTT cryptography was checked against the original scripts; MQTT 2.3 inbound subscribe/decode was demonstrated with a real BEOK thermostat in the original test. The refactored PyPI package itself has offline tests but has **not** undergone a separate live integration test. The package is prepared for PyPI; **it has not been uploaded**.
+## Status
 
-## Install locally
+Alpha. The HTTP and MQTT cryptography was checked against a working capture of the Tuya Smart Android app 7.10.6, and MQTT 2.3 inbound decoding was observed with one real thermostat. Since then the code has been refactored and has **offline tests only**.
+
+| Area | Supported | Not supported |
+|---|---|---|
+| App | Tuya Smart (built-in profile) | Other apps, such as Smart Life, without your own `AppProfile` |
+| Login | Email and password | Phone number, MFA, third-party sign-in |
+| Region | `eu` exercised live | `us`, `cn`, `in` are configured but untested |
+| MQTT | Protocol 2.3 | 2.2 and earlier |
+
+Device-specific DP schemas and IR command formats are out of scope. The app metadata is tied to one app version, and login may stop working if Tuya changes it.
+
+## Install
 
 ```bash
-python -m pip install -e '.[mqtt]'
-python -m pip install -e '.[dev]'
-pytest
+pip install "tuya-consumer-protocol[mqtt] @ git+https://github.com/markojaadam/Tuya-Consumer-Protocol.git"
 ```
 
-For a wheel: `python -m build` (requires the `build` package).
+Leave out `[mqtt]` if you only need the HTTP API.
 
-## Authentication (unique device ID per fresh login)
+## Log in
 
 ```python
-from tuya_consumer import authenticate, TuyaSession
+from tuya_consumer import authenticate
 
-session = authenticate("user@example.com", "password", country_code="36")
-session.save("tuya_session.json")  # 0600; contains secrets
+session = authenticate("user@example.com", password, country_code="49", region="eu")
+session.save("tuya_session.json")  # mode 0600; contains secrets
 ```
 
-Or `python examples/login.py --username user@example.com` to avoid a password in shell history.
+`country_code` is the international dialling code of the account and `region` is its data center. Pass `api_url=` instead of `region=` for another endpoint. `python examples/login.py` does the same without putting the password in shell history.
 
-Each **new call to `authenticate()`** generates an independent, random **44-character lowercase hex `deviceId`**, matching the observed Android app identity format. This is **not** the Tuya IoT device ID (`devId`). The generated ID is reused for the token exchange and login, and saved with the SID/ECODE. Reconnects, authenticated HTTP calls and MQTT then use the **same stored app identity**, avoiding conflicts with the Android app or another fresh login.
+Every new login generates its own random app identity (`device_id`, not to be confused with an IoT device's `devId`), so it does not take over the phone app's session. The identity is saved with the session and reused. Processes that share one session file also share that identity; log in separately for each long-running client.
 
-To explicitly renew credentials for an existing app identity, use
-`authenticate(username, password, device_id=existing_session.device_id)` (or
-`async_authenticate(...)`). This does **not** create an independent app identity.
-
-Old `tuya_session.json` files from `tuya_live_login_test.py` remain compatible:
+## Devices
 
 ```python
-from tuya_consumer import TuyaHTTPClient, TuyaSession
-session = TuyaSession.load("tuya_session.json")
-with TuyaHTTPClient(session=session) as http:
-    homes = http.call("m.life.home.space.list", "1.0")["result"]
-```
-
-**Important:** Reusing *the same stored session JSON simultaneously* in several processes still shares an app identity and SID. To obtain fully separate app sessions, authenticate separately for each long-running client (or use a shared daemon). For testing MQTT alone, an additional random MQTT client ID suffix prevents MQTT client ID collisions, but does not create a distinct HTTP session.
-
-## Session expiry and automatic reauthentication (v0.1.2)
-
-Tuya sometimes returns an **unsigned** JSON error envelope (without the usual
-`sign`/`result`) containing `errorCode: "USER_SESSION_INVALID"`. The HTTP
-clients now recognize that response, as well as a normally encrypted API error,
-and raise `TuyaSessionInvalidError` rather than an opaque protocol error.
-
-To enable one-shot reauthentication, supply credentials **to the HTTP client**
-and a session-update callback. Reauthentication **reuses the existing app
-`device_id`**; only the SID and ECODE are replaced. The failed request is rebuilt
-and retried **once** with the renewed credentials. Concurrent invalid-session requests share one refresh via an internal
-lock. Other HTTP/API failures are not automatically retried.
-
-```python
-from tuya_consumer import TuyaCredentials, TuyaHTTPClient, TuyaSession
-
-session = TuyaSession.load("tuya_session.json")
-with TuyaHTTPClient(
-    session=session,
-    credentials=TuyaCredentials("user@example.com", password),
-    on_session_updated=lambda updated: updated.save("tuya_session.json"),
-) as http:
-    homes = http.call("m.life.home.space.list", "1.0")
-```
-
-For async environments, `AsyncTuyaHTTPClient` supports an `async def`
-`on_session_updated(session)` callback. The callback should persist the new
-session through the host application's protected storage and retire/reconnect
-any MQTT connection built with the old SID/ECODE. The core HTTP client does
-**not** silently modify an existing MQTT client.
-
-Passwords are **not** stored in `TuyaSession` or `tuya_session.json`. For HA,
-provide `username: !secret tuya_consumer_email` and
-`password: !secret tuya_consumer_password` in the YAML configuration; Home
-Assistant's private Store continues to own the SID/ECODE. Without credentials,
-expiry raises `TuyaSessionInvalidError`, and a new login must be supplied
-explicitly. A first-use UI prompt/config flow is not implemented yet.
-
-## asyncio HTTP API
-
-```python
-from tuya_consumer import AsyncTuyaHTTPClient, TuyaSession
-session = TuyaSession.load("tuya_session.json")
-async with AsyncTuyaHTTPClient(session=session) as http:
-    info = await http.call("smartlife.m.user.info.get", "1.0")
-```
-
-For an async login, use `await async_authenticate(username, password)`.
-
-## MQTT (optional `paho-mqtt` dependency)
-
-```python
-import time
-from tuya_consumer import (
-    TuyaSession, TuyaHTTPClient, TuyaMQTTClient,
-    discover_mqtt_endpoint, find_local_key,
-)
+from tuya_consumer import TuyaHTTPClient, TuyaSession, list_devices
 
 session = TuyaSession.load("tuya_session.json")
 with TuyaHTTPClient(session=session) as api:
+    for device in list_devices(api):
+        print(device.dev_id, device.name)
+    raw = api.call("smartlife.m.user.info.get", "1.0")  # any API by name and version
+```
+
+`AsyncTuyaHTTPClient` and the `async_*` functions are the asyncio equivalents.
+
+## Expired sessions
+
+An expired SID raises `TuyaSessionInvalidError`. To renew it automatically, give the client credentials and a callback that stores the new session:
+
+```python
+from tuya_consumer import TuyaCredentials
+
+api = TuyaHTTPClient(
+    session=session,
+    credentials=TuyaCredentials("user@example.com", password),
+    on_session_updated=lambda new: new.save("tuya_session.json"),
+)
+```
+
+The failed request is retried once, and concurrent requests share one login. If Tuya rejects the login, `TuyaAuthError` is raised and no further attempts are made until `set_credentials()` is called. Passwords are never written to the session.
+
+An MQTT client does not follow along by itself: call `mqtt_client.update_session(new)` from your own thread, not from an MQTT callback.
+
+## MQTT
+
+```python
+import time
+
+from tuya_consumer import TuyaMQTTClient, discover_mqtt_endpoint, find_local_key
+
+with TuyaHTTPClient(session=session) as api:
     endpoint = discover_mqtt_endpoint(api)
-    key = find_local_key(api, "YOUR_DEVICE_DEV_ID")
+    key = find_local_key(api, "DEVICE_ID")
 
 
 def on_update(dev_id, frame):
-    print(dev_id, frame.sequence, frame.origin, frame.message)
+    print(dev_id, frame.dps)
 
 
 client = TuyaMQTTClient(session, endpoint, on_update=on_update)
-client.subscribe_device("YOUR_DEVICE_DEV_ID", key)
+client.subscribe_device("DEVICE_ID", key)
 with client:
-    time.sleep(60)  # subscribe + decode updates
-    # Explicit write only; uncomment when ready:
-    # client.set_dps("YOUR_DEVICE_DEV_ID", {"3": 215})
+    # client.set_dps("DEVICE_ID", {"3": 215})  # writes to the device
+    time.sleep(60)
 ```
 
-`on_update` runs on paho's **network thread**; for Home Assistant use `loop.call_soon_threadsafe(...)` (or an asyncio queue bridge). `set_dps` returns after MQTT **PUBACK**, which proves broker receipt, not device actuation. Confirm writes through subsequent device state updates.
+- Callbacks run on paho's network thread. In asyncio programs hand off with `loop.call_soon_threadsafe(...)`.
+- Inside a callback, publish with `wait=False`; blocking calls raise `RuntimeError`.
+- `set_dps` returning means the broker received the message, not that the device applied it. Confirm with a later state update.
 
-The MQTT 2.3 payload format is:
+## Errors
+
+All library failures derive from `TuyaError`: `TuyaAPIError` (with `TuyaSessionInvalidError` and `TuyaAuthError`), `TuyaProtocolError` and `TuyaConnectionError` (with `TuyaTimeoutError`). Invalid arguments raise `ValueError`.
+
+## Other apps and locales
+
+```python
+from dataclasses import replace
+
+from tuya_consumer import TUYA_SMART, ClientInfo, register_profile
+
+profile = replace(TUYA_SMART, name="my_app", client_id="...", app_secrets=("...", "..."))
+register_profile(profile)  # needed again before loading a session saved with it
+info = ClientInfo(lang="de_DE", time_zone="Europe/Berlin")
+```
+
+Pass `profile=` and `client_info=` to `authenticate()` or the clients. A different app normally needs its own package name, channel key and certificate fingerprint too.
+
+## Protocol notes
+
+MQTT 2.3 payload:
 
 ```
 [b'2.3':3][sequence:4][origin:4][reserved:1][nonce:12][ciphertext:N][tag:16]
 └────────────────12-byte AES-GCM AAD────────────────┘
 ```
 
-GCM key: per-device `localKey` (16/24/32 UTF-8 bytes); MQTT broker username: session SID, password: `MD5(ecode)[8:24]`. Topic directions: subscribe `smart/mb/in/{devId}`, publish `smart/mb/out/{devId}`. Random origin and incremental sequence follow SDK `SandO`.
+The AES-GCM key is the device `localKey`. The broker username is the SID and the password is `MD5(ecode)[8:24]`. Updates arrive on `smart/mb/in/{devId}`; commands go to `smart/mb/out/{devId}`.
 
-## Exposed modules
+## Security
 
-- `session.py`, `identity.py`: session JSON, new app identities, secure atomic persistence.
-- `http_crypto.py`, `http_client.py`, `auth.py`: et=3 signing/AES-GCM, RSA password login, sync and async HTTP, per-client automatic SID refresh and single retry.
-- `mqtt23.py`, `mqtt_auth.py`, `mqtt_transport.py`: codec, SandO, MQTT credentials, paho-based TLS/QoS 1 transport.
-- `devices.py`: home discovery, per-device `localKey`, MQTT broker metadata.
-
-**Limitations:** MQTT 2.2 and earlier are not yet implemented; the captured IR and SALCAR operations may need additional endpoints/payloads. API metadata is tied to a captured Android app version, and login may break if Tuya changes its implementation. Keys and session files are sensitive; never commit them. This library is not affiliated with Tuya.
+Session files, passwords and `localKey` values are secrets. Never commit them or paste them into issues. Use this only with accounts and devices you own or are authorized to manage.
 
 ## Development
 
 ```bash
-python -m pip install -e '.[dev]'
+pip install -e '.[dev]'
 pytest
-ruff check src tests
+ruff check src tests examples
 python -m build
 ```
+
+## License
+
+MIT. The license covers this code, not Tuya's services, trademarks or the app identifiers in `profiles.py`.

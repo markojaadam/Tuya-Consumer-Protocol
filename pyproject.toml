@@ -5,7 +5,7 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "tuya-consumer-protocol"
 dynamic = ["version"]
-description = "Unofficial Tuya Smart consumer HTTP et=3 and MQTT 2.3 protocol toolkit"
+description = "Unofficial client for the Tuya consumer app HTTP API and MQTT 2.3 protocol"
 readme = "README.md"
 requires-python = ">=3.10"
 license = "MIT"
@@ -20,8 +20,13 @@ classifiers = [
   "Programming Language :: Python :: 3.13",
   "Programming Language :: Python :: 3.14",
   "Topic :: Home Automation",
+  "Typing :: Typed",
 ]
 dependencies = ["cryptography>=41", "httpx>=0.26,<1"]
+
+[project.urls]
+Repository = "https://github.com/markojaadam/Tuya-Consumer-Protocol"
+Issues = "https://github.com/markojaadam/Tuya-Consumer-Protocol/issues"
 
 [project.optional-dependencies]
 mqtt = ["paho-mqtt>=2,<3"]
