@@ -1,4 +1,5 @@
 """Unofficial Tuya Smart consumer API + MQTT 2.3 protocol toolkit."""
+from . import constants  # noqa: F401  (preloaded for v0.1.2 consumers)
 from .auth import authenticate, async_authenticate
 from .devices import (
     Device, async_discover_mqtt_endpoint, async_find_local_key, async_list_devices,

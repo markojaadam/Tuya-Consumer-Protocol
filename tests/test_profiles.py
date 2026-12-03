@@ -45,8 +45,8 @@ def test_custom_profile_changes_identity_and_signature():
 def test_session_files_with_extra_keys_still_load():
     older = {**FIELDS, "client_id": "x", "ch_key": "y", "app_version": "7.10.6"}
     assert TuyaSession.from_dict(older).profile == TUYA_SMART.name
-    with pytest.raises(ValueError, match="country_code"):
-        TuyaSession.from_dict({k: v for k, v in FIELDS.items() if k != "country_code"})
+    with pytest.raises(ValueError, match="ecode"):
+        TuyaSession.from_dict({k: v for k, v in FIELDS.items() if k != "ecode"})
 
 
 def test_profile_repr_hides_secrets():

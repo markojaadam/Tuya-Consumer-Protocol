@@ -9,7 +9,8 @@ from dataclasses import MISSING, asdict, dataclass, field, fields
 from pathlib import Path
 from typing import Any
 
-from .profiles import TUYA_SMART
+from ._compat import DEFAULT_API_URL, DEFAULT_COUNTRY_CODE
+from .profiles import TUYA_SMART, get_profile
 
 
 @dataclass(frozen=True, repr=False)
@@ -17,16 +18,29 @@ class TuyaSession:
     sid: str
     ecode: str
     device_id: str  # app installation ID; NOT the IoT device ID
-    api_url: str
-    country_code: str
-    profile: str = TUYA_SMART.name
+    api_url: str = DEFAULT_API_URL
+    # Empty values are filled from the profile. Stored values take precedence over it.
+    client_id: str = ""
+    ch_key: str = ""
+    app_version: str = ""
+    sdk_version: str = ""
+    country_code: str = DEFAULT_COUNTRY_CODE
     created_at: int = field(default_factory=lambda: int(time.time()))
+    profile: str = TUYA_SMART.name
 
     def __post_init__(self) -> None:
         if not all((self.sid, self.ecode, self.device_id)):
             raise ValueError("TuyaSession requires nonempty sid, ecode and device_id")
         if not self.api_url.startswith("https://"):
             raise ValueError("api_url must use HTTPS")
+        missing = [
+            name for name in ("client_id", "ch_key", "app_version", "sdk_version")
+            if not getattr(self, name)
+        ]
+        if missing:
+            defaults = get_profile(self.profile)
+            for name in missing:
+                object.__setattr__(self, name, getattr(defaults, name))
 
     @classmethod
     def from_dict(cls, value: dict[str, Any]) -> TuyaSession:

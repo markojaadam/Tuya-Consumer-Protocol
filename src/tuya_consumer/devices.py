@@ -52,13 +52,14 @@ def _devices(response: dict[str, Any], home_id: int) -> list[Device]:
     ]
 
 
-def _require_key(devices: list[Device], dev_id: str) -> str:
+def _match_key(devices: list[Device], device_id: str) -> str | None:
+    """The localKey of ``device_id``, or None when it is not among ``devices``."""
     for device in devices:
-        if device.dev_id == dev_id:
+        if device.dev_id == device_id:
             if device.local_key is None:
                 raise TuyaProtocolError("Device returned a missing or invalid localKey")
             return device.local_key
-    raise LookupError(f"Device {dev_id!r} not found in the accessible Tuya homes")
+    return None
 
 
 def list_homes(client: TuyaHTTPClient) -> list[int]:
@@ -88,15 +89,26 @@ async def async_list_devices(
     return found
 
 
-def find_local_key(client: TuyaHTTPClient, dev_id: str, *, gid: int | None = None) -> str:
-    """Return a device's AES ``localKey``. Treat it as a secret."""
-    return _require_key(list_devices(client, gid=gid), dev_id)
+def find_local_key(client: TuyaHTTPClient, device_id: str, *, gid: int | None = None) -> str:
+    """Return a device's AES ``localKey``. Treat it as a secret.
+
+    Homes are queried one at a time until the device is found.
+    """
+    for home_id in [gid] if gid is not None else list_homes(client):
+        key = _match_key(list_devices(client, gid=home_id), device_id)
+        if key is not None:
+            return key
+    raise LookupError(f"Device {device_id!r} not found in the accessible Tuya homes")
 
 
 async def async_find_local_key(
-    client: AsyncTuyaHTTPClient, dev_id: str, *, gid: int | None = None
+    client: AsyncTuyaHTTPClient, device_id: str, *, gid: int | None = None
 ) -> str:
-    return _require_key(await async_list_devices(client, gid=gid), dev_id)
+    for home_id in [gid] if gid is not None else await async_list_homes(client):
+        key = _match_key(await async_list_devices(client, gid=home_id), device_id)
+        if key is not None:
+            return key
+    raise LookupError(f"Device {device_id!r} not found in the accessible Tuya homes")
 
 
 def discover_mqtt_endpoint(client: TuyaHTTPClient) -> MQTTEndpoint:

@@ -44,6 +44,7 @@ tuya_consumer = ["py.typed"]
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 addopts = "-ra"
+pythonpath = ["tests"]
 asyncio_default_fixture_loop_scope = "function"
 
 [tool.ruff]

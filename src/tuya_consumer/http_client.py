@@ -8,12 +8,13 @@ import threading
 import time
 import uuid
 from collections.abc import Awaitable, Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import Any
 from urllib.parse import urlencode
 
 import httpx
 
+from ._compat import DEFAULT_API_URL, warn_legacy
 from .exceptions import (
     TuyaAPIError,
     TuyaAuthError,
@@ -71,8 +72,20 @@ def build_request(
     timestamp: int | None = None,
     profile: AppProfile = TUYA_SMART,
     client_info: ClientInfo | None = None,
+    app_version: str | None = None,
+    sdk_version: str | None = None,
+    client_id: str | None = None,
+    ch_key: str | None = None,
 ) -> RequestContext:
-    """Build a signed request. ``request_id``/``timestamp`` are injectable for tests."""
+    """Build a signed request. ``request_id``/``timestamp`` are injectable for tests.
+
+    ``app_version``, ``sdk_version``, ``client_id`` and ``ch_key`` override the profile.
+    """
+    overrides = {
+        "app_version": app_version, "sdk_version": sdk_version,
+        "client_id": client_id, "ch_key": ch_key,
+    }
+    profile = replace(profile, **{name: value for name, value in overrides.items() if value})
     if (sid is None) != (ecode is None):
         raise ValueError("sid and ecode must be supplied together")
     info = client_info or ClientInfo()
@@ -154,8 +167,10 @@ class _BaseClient:
         credentials: TuyaCredentials | None,
     ) -> None:
         if session is not None:
-            if region is not None or api_url is not None:
-                raise ValueError("region/api_url come from the session; do not pass both")
+            if region is not None:
+                raise ValueError("The region comes from the session; do not pass both")
+            if api_url is not None and api_url != session.api_url:
+                warn_legacy("api_url is ignored when a session is given")
             if device_id and device_id != session.device_id:
                 raise ValueError("Device identity must match the loaded TuyaSession")
             if profile is not None and profile.name != session.profile:
@@ -164,6 +179,9 @@ class _BaseClient:
             self.device_id = session.device_id
             self.profile = profile or get_profile(session.profile)
         else:
+            if region is None and api_url is None:
+                warn_legacy("Relying on the default EU endpoint is deprecated; pass region")
+                api_url = DEFAULT_API_URL
             self.api_url = resolve_api_url(region, api_url)
             self.device_id = device_id or new_app_device_id()
             self.profile = profile or TUYA_SMART
@@ -187,10 +205,14 @@ class _BaseClient:
             api, version, payload=payload, device_id=self.device_id,
             sid=session.sid if session else None, ecode=session.ecode if session else None,
             profile=self.profile, client_info=self.client_info,
+            app_version=session.app_version if session else None,
+            sdk_version=session.sdk_version if session else None,
+            client_id=session.client_id if session else None,
+            ch_key=session.ch_key if session else None,
         )
-        sdk = self.profile.sdk_version
+        sdk = context.params["sdkVersion"]
         headers = {
-            "user-agent": f"Thing-UA=APP/Android/{self.profile.app_version}/SDK/{sdk}",
+            "user-agent": f"Thing-UA=APP/Android/{context.params['appVersion']}/SDK/{sdk}",
             "x-client-trace-id": context.params["requestId"],
             "content-type": "application/x-www-form-urlencoded",
             "accept-encoding": "gzip",
