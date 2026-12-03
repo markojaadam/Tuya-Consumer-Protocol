@@ -28,6 +28,18 @@ def test_known_header_and_roundtrip():
     }
 
 
+def test_fixed_frame_vector():
+    frame = encode_frame(
+        local_key=KEY, sequence=3, origin=1234, protocol=5,
+        data={"dps": {"3": 215}}, timestamp=1700000000, nonce=bytes(range(12)),
+    )
+    assert frame.hex() == (
+        "322e3300000003000004d200000102030405060708090a0b861da07c6a15190c9304636ab3b98a56"
+        "22e475c035827f360a45c8839dc4df033d78f3cccadbb4e51e059daf495d6d115352391e040c34ee"
+        "3a9e8d64c41a2e346a3a6ed2f546"
+    )
+
+
 def test_decrypt_authenticates_header():
     frame = bytearray(encode_frame(local_key=KEY, sequence=3, origin=4, protocol=4,
                                   data={"dps": {"2": "temporary"}}))

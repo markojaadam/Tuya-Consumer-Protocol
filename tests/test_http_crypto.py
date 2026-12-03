@@ -1,33 +1,41 @@
 import base64
 import hashlib
-import importlib.util
-from pathlib import Path
 
 import pytest
 
 from tuya_consumer.http_crypto import (
     decrypt_response_payload, derive_aes_key,
-    encrypt_post_data, sign_request, signed_canonical_string,
+    encrypt_password, encrypt_post_data, sign_request, signed_canonical_string,
     verify_response_signature,
 )
 
 
-def test_fixed_reference_crypto_match():
-    """Parity with working captured-login script for signed request + AES."""
-    source = Path(__file__).resolve().parents[2] / "tuya_live_login_test.py"
-    # Source may not accompany PyPI sdist / installation.
-    if not source.exists():
-        pytest.skip("Local captured-login reference script not bundled")
-    spec = importlib.util.spec_from_file_location("tuya_login_reference", source)
-    assert spec and spec.loader
-    old = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(old)
-    rid, ecode = "e75a0a49-972e-48de-ae10-49dd92a770ef", "my-example-ecode"
-    assert derive_aes_key(rid, ecode) == old.derive_aes_key(rid, ecode)
-    assert derive_aes_key(rid) == old.derive_aes_key(rid, None)
-    form = {"a": "demo", "deviceId": "a" * 44, "postData": "ABC", "time": "12345"}
-    assert sign_request(form) == old.sign_request(form)
-    assert signed_canonical_string(form) == old.signed_canonical_string(form)
+RID = "00000000-1111-2222-3333-444444444444"
+ECODE = "example-ecode"
+FORM = {"a": "demo", "deviceId": "a" * 44, "postData": "ABC", "time": "12345", "ignored": "x"}
+CANONICAL = (
+    "a=demo||deviceId=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa||postData=b1df0c4f"
+    "902fbdd23525e93270b4a5d2||time=12345"
+)
+SIGNATURE = "559c5810fa3ca03fe59874d6c83fb08ddb7e936e230bf5711fcfd1eced3ed337"
+PASSWORD_CIPHER = (
+    "4f0d3f8596cefce11f87f26a8605e3f3a436b8c5df2f16784240ef8198814bd5d90437068f0d7a0c"
+    "cc31b0402403dad29f5e71067cabb8f35a07fb61b72fa21791259b8452bcdc9ad7076964875f355a"
+    "f3121f1479288efb079d8b8e659dcf3903dc155cf3e91a5989b7bf037d565ea37b11c1a20964473d"
+    "917c6f0ac011ba5a"
+)
+
+
+def test_fixed_key_and_signature_vectors():
+    assert derive_aes_key(RID, ECODE) == b'ccbe802cacf79512'
+    assert derive_aes_key(RID) == b'8e3a616e165c9af7'
+    assert signed_canonical_string(FORM) == CANONICAL
+    assert sign_request(FORM) == SIGNATURE
+
+
+def test_fixed_password_vector():
+    modulus = str((1 << 1023) + 1155)  # synthetic value, not a real key
+    assert encrypt_password("example-password", modulus, "65537") == PASSWORD_CIPHER
 
 
 def test_postdata_encryption_roundtrip():
