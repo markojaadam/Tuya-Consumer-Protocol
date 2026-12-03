@@ -14,6 +14,7 @@ from typing import Any
 from .exceptions import TuyaConnectionError, TuyaTimeoutError
 from .mqtt23 import MQTT23Frame, SandO, decode_frame, encode_frame
 from .mqtt_auth import MQTTEndpoint, make_client_id, mqtt_password
+from .profiles import get_profile
 from .session import TuyaSession
 
 MQTTUpdateCallback = Callable[[str, MQTT23Frame], None]
@@ -52,7 +53,9 @@ class TuyaMQTTClient:
         # Fresh login => fresh app device identity. An additional random MQTT
         # suffix allows multiple testing clients sharing an existing session.
         suffix = client_suffix or f"PY{secrets.token_hex(5)}"
-        self.client_id = make_client_id(session.device_id, endpoint.uid, suffix)
+        self.client_id = make_client_id(
+            session.device_id, endpoint.uid, suffix, profile=get_profile(session.profile)
+        )
         self._mqtt = mqtt.Client(
             callback_api_version=mqtt.CallbackAPIVersion.VERSION2,
             client_id=self.client_id,

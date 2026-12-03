@@ -54,7 +54,10 @@ def test_mocked_mqtt_connect_subscribe_inbound_and_publish(monkeypatch):
     monkeypatch.setitem(sys.modules, "paho.mqtt", ModuleType("paho.mqtt"))
     monkeypatch.setitem(sys.modules, "paho.mqtt.client", fake)
 
-    session = TuyaSession(sid="dummy-sid", ecode="dummy-ecode", device_id="a" * 44)
+    session = TuyaSession(
+        sid="dummy-sid", ecode="dummy-ecode", device_id="a" * 44,
+        api_url="https://a1.tuyaeu.com/api.json", country_code="1",
+    )
     key = "0123456789abcdef"
     updates = []
     client = TuyaMQTTClient(

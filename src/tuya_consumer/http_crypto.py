@@ -1,7 +1,4 @@
-"""Tuya consumer et=3 signing, AES-GCM, response signatures and login RSA.
-
-Based on the locally verified Tuya Smart Android 7.10.6 protocol implementation.
-"""
+"""``et=3`` request signing, AES-GCM, response signatures and login password RSA."""
 from __future__ import annotations
 
 import base64
@@ -18,17 +15,27 @@ from cryptography.exceptions import InvalidTag
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 
 from .exceptions import TuyaProtocolError
-from .constants import FIXED_RSA_SEED, SIGNED_FIELDS, SIGNING_KEY
+from .profiles import TUYA_SMART, AppProfile
+
+SIGNED_FIELDS = frozenset({
+    "a", "appVersion", "chKey", "clientId", "deviceId", "et", "lang", "os",
+    "postData", "requestId", "sid", "time", "ttid", "v",
+})
 
 
-def derive_aes_key(request_id: str, ecode: str | None = None) -> bytes:
-    """ASCII 16-byte AES key from requestId and optional authenticated ecode."""
-    data = SIGNING_KEY if ecode is None else SIGNING_KEY + b"_" + ecode.encode("utf-8")
-    return hmac.new(request_id.encode("utf-8"), data, hashlib.sha256).hexdigest()[:16].encode("ascii")
+def derive_aes_key(
+    request_id: str, ecode: str | None = None, *, profile: AppProfile = TUYA_SMART
+) -> bytes:
+    """16-byte ASCII AES key from the requestId and, once logged in, the ecode."""
+    data = profile.signing_key
+    if ecode is not None:
+        data += b"_" + ecode.encode("utf-8")
+    digest = hmac.new(request_id.encode("utf-8"), data, hashlib.sha256).hexdigest()
+    return digest[:16].encode("ascii")
 
 
 def encrypt_post_data(payload: Any, key: bytes, *, nonce: bytes | None = None) -> str:
-    """Base64(nonce12 + AES-GCM(JSON, AAD=None)); nonce override ONLY for tests."""
+    """Base64(nonce12 + AES-GCM(JSON)). Override ``nonce`` only in tests."""
     n = os.urandom(12) if nonce is None else nonce
     if len(n) != 12:
         raise ValueError("GCM nonce must have 12 bytes")
@@ -59,8 +66,9 @@ def signed_canonical_string(params: dict[str, str]) -> str:
     return "||".join(f"{k}={selected[k]}" for k in sorted(selected))
 
 
-def sign_request(params: dict[str, str]) -> str:
-    return hmac.new(SIGNING_KEY, signed_canonical_string(params).encode("utf-8"), hashlib.sha256).hexdigest()
+def sign_request(params: dict[str, str], *, profile: AppProfile = TUYA_SMART) -> str:
+    message = signed_canonical_string(params).encode("utf-8")
+    return hmac.new(profile.signing_key, message, hashlib.sha256).hexdigest()
 
 
 def verify_response_signature(envelope: dict[str, Any], key: bytes) -> None:
@@ -68,14 +76,17 @@ def verify_response_signature(envelope: dict[str, Any], key: bytes) -> None:
     expected = hashlib.md5(signed.encode("utf-8")).hexdigest()
     received = str(envelope["sign"]).lower().encode("utf-8")
     if not hmac.compare_digest(expected.encode("ascii"), received):
-        raise TuyaProtocolError("Tuya response signature verification failed")
+        raise TuyaProtocolError("Response signature verification failed")
 
 
-def encrypt_password(password: str, modulus_decimal: str, exponent_decimal: str) -> str:
-    """Tuya observed RSA PKCS#1 v1.5 password-MD5 transformation.
+def encrypt_password(
+    password: str, modulus_decimal: str, exponent_decimal: str, *,
+    profile: AppProfile = TUYA_SMART,
+) -> str:
+    """RSA over MD5(password) with the app's fixed PKCS#1 v1.5 style padding.
 
-    FixedSecureRandom is reproduced only for compatibility with the captured
-    Android SDK; it is *not* a recommended general-purpose RSA implementation.
+    The deterministic padding exists only for compatibility with the app. It is
+    not a sound general-purpose RSA construction.
     """
     try:
         n, e = int(modulus_decimal), int(exponent_decimal)
@@ -86,9 +97,9 @@ def encrypt_password(password: str, modulus_decimal: str, exponent_decimal: str)
     padding_length = size - len(md5_text) - 3
     if padding_length < 8 or e < 3 or e % 2 == 0:
         raise TuyaProtocolError("Unexpected RSA public key")
-    ps = (FIXED_RSA_SEED * ((padding_length + len(FIXED_RSA_SEED) - 1) // len(FIXED_RSA_SEED)))[:padding_length]
-    block = b"\x00\x02" + ps + b"\x00" + md5_text
-    value = int.from_bytes(block, "big")
+    seed = profile.rsa_seed
+    padding = (seed * (padding_length // len(seed) + 1))[:padding_length]
+    value = int.from_bytes(b"\x00\x02" + padding + b"\x00" + md5_text, "big")
     if value >= n:
         raise TuyaProtocolError("RSA message larger than key modulus")
     return pow(value, e, n).to_bytes(size, "big").hex()

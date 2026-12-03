@@ -17,9 +17,12 @@ from .identity import new_app_device_id
 from .mqtt23 import MQTT23Frame, SandO, decode_frame, encode_frame
 from .mqtt_auth import MQTTEndpoint, make_client_id, mqtt_password
 from .mqtt_transport import TuyaMQTTClient
+from .profiles import TUYA_SMART, AppProfile, ClientInfo, get_profile, register_profile
+from .regions import REGIONS
 from .session import TuyaSession
 
 __all__ = [
+    "REGIONS", "TUYA_SMART", "AppProfile", "ClientInfo", "get_profile", "register_profile",
     "TuyaConnectionError", "TuyaError", "TuyaProtocolError", "TuyaTimeoutError",
     "AsyncTuyaHTTPClient", "MQTT23Frame", "MQTTEndpoint", "SandO",
     "TuyaAPIError", "TuyaCredentials", "TuyaHTTPClient", "TuyaMQTTClient", "TuyaSession", "TuyaSessionInvalidError",

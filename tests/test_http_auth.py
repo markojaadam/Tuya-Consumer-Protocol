@@ -10,7 +10,7 @@ from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 
 from tuya_consumer import authenticate
 from tuya_consumer.http_crypto import derive_aes_key
-from tuya_consumer.constants import LOGIN_API, TOKEN_API
+from tuya_consumer.auth import LOGIN_API, TOKEN_API
 
 
 def encrypted_envelope(obj, key):
@@ -37,8 +37,8 @@ def test_two_fresh_authentications_have_different_device_ids():
         return httpx.Response(200, json=encrypted_envelope(obj, key))
 
     with httpx.Client(transport=httpx.MockTransport(handler)) as http:
-        sess1 = authenticate("user@example.invalid", "password", http=http)
-        sess2 = authenticate("user@example.invalid", "password", http=http)
+        sess1 = authenticate("user@example.invalid", "password", country_code="1", region="eu", http=http)
+        sess2 = authenticate("user@example.invalid", "password", country_code="1", region="eu", http=http)
 
     assert sess1.device_id != sess2.device_id
     assert [f["a"] for f in seen_requests] == [TOKEN_API, LOGIN_API, TOKEN_API, LOGIN_API]
@@ -66,7 +66,10 @@ def test_explicit_app_identity_reused_by_new_login():
         return httpx.Response(200, json=encrypted_envelope(obj, derive_aes_key(form["requestId"])))
 
     with httpx.Client(transport=httpx.MockTransport(handler)) as http:
-        session = authenticate("user@example.invalid", "password", device_id=app_id, http=http)
+        session = authenticate(
+            "user@example.invalid", "password",
+            country_code="1", region="eu", device_id=app_id, http=http,
+        )
     assert session.device_id == app_id
     assert len(seen) == 2
     assert {request["deviceId"] for request in seen} == {app_id}
@@ -93,7 +96,8 @@ async def test_async_explicit_app_identity_reused_by_new_login():
 
     async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as http:
         session = await async_authenticate(
-            "user@example.invalid", "password", device_id=app_id, http=http
+            "user@example.invalid", "password",
+            country_code="1", region="eu", device_id=app_id, http=http,
         )
     assert session.device_id == app_id
     assert len(seen) == 2

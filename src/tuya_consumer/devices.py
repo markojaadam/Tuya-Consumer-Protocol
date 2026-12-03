@@ -3,10 +3,13 @@ from __future__ import annotations
 
 from typing import Any
 
-from .constants import GROUP_DEVICE_LIST_API, HOME_LIST_API, USER_INFO_API
 from .exceptions import TuyaProtocolError
 from .http_client import AsyncTuyaHTTPClient, TuyaHTTPClient
 from .mqtt_auth import MQTTEndpoint
+
+USER_INFO_API = "smartlife.m.user.info.get"
+HOME_LIST_API = "m.life.home.space.list"
+GROUP_DEVICE_LIST_API = "m.life.my.group.device.list"
 
 
 def _homes(data: dict[str, Any]) -> list[int]:

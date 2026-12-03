@@ -10,7 +10,10 @@ from tuya_consumer import (
     TuyaSession,
 )
 
-SESSION = TuyaSession(sid="sid", ecode="ecode", device_id="a" * 44)
+SESSION = TuyaSession(
+    sid="sid", ecode="ecode", device_id="a" * 44,
+    api_url="https://a1.tuyaeu.com/api.json", country_code="1",
+)
 
 
 def _call(handler):

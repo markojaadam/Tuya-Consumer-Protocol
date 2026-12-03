@@ -19,7 +19,7 @@ from tuya_consumer import (
     AsyncTuyaHTTPClient, TuyaCredentials, TuyaHTTPClient, TuyaSession,
     TuyaSessionInvalidError,
 )
-from tuya_consumer.constants import LOGIN_API, TOKEN_API
+from tuya_consumer.auth import LOGIN_API, TOKEN_API
 from tuya_consumer.http_crypto import derive_aes_key
 
 
@@ -64,7 +64,10 @@ class FakeTuyaServer:
 
 
 def old_session() -> TuyaSession:
-    return TuyaSession(sid="old-sid", ecode="old-ecode", device_id="b" * 44)
+    return TuyaSession(
+        sid="old-sid", ecode="old-ecode", device_id="b" * 44,
+        api_url="https://a1.tuyaeu.com/api.json", country_code="1",
+    )
 
 
 def test_unsigned_session_error_no_credentials_never_logs_in():
