@@ -25,8 +25,8 @@ classifiers = [
 dependencies = ["cryptography>=41", "httpx>=0.26,<1"]
 
 [project.urls]
-Repository = "https://github.com/markojaadam/Tuya-Consumer-Protocol"
-Issues = "https://github.com/markojaadam/Tuya-Consumer-Protocol/issues"
+Repository = "https://github.com/markojaadam/tuya-consumer-protocol"
+Issues = "https://github.com/markojaadam/tuya-consumer-protocol/issues"
 
 [project.optional-dependencies]
 mqtt = ["paho-mqtt>=2,<3"]

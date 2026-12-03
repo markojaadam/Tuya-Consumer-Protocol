@@ -22,7 +22,7 @@ Upgrading from 0.1.2? See [MIGRATION.md](MIGRATION.md).
 ## Install
 
 ```bash
-pip install "tuya-consumer-protocol[mqtt] @ git+https://github.com/markojaadam/Tuya-Consumer-Protocol.git"
+pip install "tuya-consumer-protocol[mqtt] @ git+https://github.com/markojaadam/tuya-consumer-protocol.git"
 ```
 
 Leave out `[mqtt]` if you only need the HTTP API.
@@ -30,7 +30,7 @@ Leave out `[mqtt]` if you only need the HTTP API.
 Each release also has a prebuilt wheel attached. To install one, replace `0.2.0` with the version you want:
 
 ```bash
-pip install "tuya-consumer-protocol[mqtt] @ https://github.com/markojaadam/Tuya-Consumer-Protocol/releases/download/v0.2.0/tuya_consumer_protocol-0.2.0-py3-none-any.whl"
+pip install "tuya-consumer-protocol[mqtt] @ https://github.com/markojaadam/tuya-consumer-protocol/releases/download/v0.2.0/tuya_consumer_protocol-0.2.0-py3-none-any.whl"
 ```
 
 ## Log in
