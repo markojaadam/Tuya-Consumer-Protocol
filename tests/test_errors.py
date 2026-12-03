@@ -1,4 +1,5 @@
 """Every failure surfaces as a TuyaError subclass."""
+
 import httpx
 import pytest
 
@@ -11,15 +12,19 @@ from tuya_consumer import (
 )
 
 SESSION = TuyaSession(
-    sid="sid", ecode="ecode", device_id="a" * 44,
-    api_url="https://a1.tuyaeu.com/api.json", country_code="1",
+    sid="sid",
+    ecode="ecode",
+    device_id="a" * 44,
+    api_url="https://a1.tuyaeu.com/api.json",
+    country_code="1",
 )
 
 
 def _call(handler):
-    with httpx.Client(transport=httpx.MockTransport(handler)) as http, TuyaHTTPClient(
-        session=SESSION, http=http
-    ) as client:
+    with (
+        httpx.Client(transport=httpx.MockTransport(handler)) as http,
+        TuyaHTTPClient(session=SESSION, http=http) as client,
+    ):
         client.call("test.api", "1.0")
 
 

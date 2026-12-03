@@ -1,4 +1,5 @@
 """Expired-SID recovery without a live Tuya account."""
+
 from __future__ import annotations
 
 import asyncio
@@ -17,7 +18,11 @@ from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 
 from tuya_consumer import http_client
 from tuya_consumer import (
-    AsyncTuyaHTTPClient, TuyaAuthError, TuyaCredentials, TuyaHTTPClient, TuyaSession,
+    AsyncTuyaHTTPClient,
+    TuyaAuthError,
+    TuyaCredentials,
+    TuyaHTTPClient,
+    TuyaSession,
     TuyaSessionInvalidError,
 )
 from tuya_consumer.auth import LOGIN_API, TOKEN_API
@@ -26,7 +31,7 @@ from tuya_consumer.http_crypto import derive_aes_key
 
 def encrypted_envelope(obj: dict, key: bytes):
     data = json.dumps(obj, separators=(",", ":")).encode()
-    nonce = b"\xAA" * 12
+    nonce = b"\xaa" * 12
     result = base64.b64encode(nonce + AESGCM(key).encrypt(nonce, data, None)).decode()
     timestamp = "1792313510"
     sign = hashlib.md5(f"result={result}||t={timestamp}||{key.decode()}".encode()).hexdigest()
@@ -47,12 +52,23 @@ class FakeTuyaServer:
         self.requests.append(form)
         api = form["a"]
         self.counts[api] += 1
-        key = derive_aes_key(form["requestId"], "new-ecode" if form.get("sid") == "new-sid" else "old-ecode" if form.get("sid") == "old-sid" else None)
+        key = derive_aes_key(
+            form["requestId"],
+            "new-ecode"
+            if form.get("sid") == "new-sid"
+            else "old-ecode"
+            if form.get("sid") == "old-sid"
+            else None,
+        )
         if api == TOKEN_API:
-            obj = {"success": True, "result": {
-                "token": "login-token", "publicKey": str(self.public.n),
-                "exponent": str(self.public.e),
-            }}
+            obj = {
+                "success": True,
+                "result": {
+                    "token": "login-token",
+                    "publicKey": str(self.public.n),
+                    "exponent": str(self.public.e),
+                },
+            }
         elif api == LOGIN_API:
             obj = {"success": True, "result": {"sid": "new-sid", "ecode": "new-ecode"}}
         elif form.get("sid") == "old-sid" or self.always_invalid:
@@ -66,8 +82,11 @@ class FakeTuyaServer:
 
 def old_session() -> TuyaSession:
     return TuyaSession(
-        sid="old-sid", ecode="old-ecode", device_id="b" * 44,
-        api_url="https://a1.tuyaeu.com/api.json", country_code="1",
+        sid="old-sid",
+        ecode="old-ecode",
+        device_id="b" * 44,
+        api_url="https://a1.tuyaeu.com/api.json",
+        country_code="1",
     )
 
 
@@ -88,7 +107,8 @@ def test_sync_reauth_retries_once_and_notifies(signed_failure):
     old = old_session()
     with httpx.Client(transport=httpx.MockTransport(server)) as http:
         with TuyaHTTPClient(
-            session=old, http=http,
+            session=old,
+            http=http,
             credentials=TuyaCredentials("user@example.invalid", "supersecret"),
             on_session_updated=saved.append,
         ) as client:
@@ -111,7 +131,8 @@ def test_reauth_once_only_if_second_response_invalid():
     server = FakeTuyaServer(always_invalid=True)
     with httpx.Client(transport=httpx.MockTransport(server)) as http:
         with TuyaHTTPClient(
-            session=old_session(), http=http,
+            session=old_session(),
+            http=http,
             credentials=TuyaCredentials("u", "p"),
         ) as client:
             with pytest.raises(TuyaSessionInvalidError):
@@ -132,7 +153,8 @@ def test_sync_concurrent_expired_requests_share_one_login():
     saved = []
     with httpx.Client(transport=httpx.MockTransport(handler)) as http:
         with TuyaHTTPClient(
-            session=old_session(), http=http,
+            session=old_session(),
+            http=http,
             credentials=TuyaCredentials("user@example.invalid", "supersecret"),
             on_session_updated=saved.append,
         ) as client:
@@ -164,7 +186,8 @@ async def test_async_concurrent_reauth_uses_one_login():
 
     async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as http:
         async with AsyncTuyaHTTPClient(
-            session=old_session(), http=http,
+            session=old_session(),
+            http=http,
             credentials=TuyaCredentials("user@example.invalid", "supersecret"),
             on_session_updated=save,
         ) as client:
@@ -203,9 +226,12 @@ def test_rejected_login_is_not_repeated_until_credentials_change():
             return httpx.Response(200, json={"success": False, "errorCode": "BAD_PASSWORD"})
         return server(request)
 
-    with httpx.Client(transport=httpx.MockTransport(handler)) as http, TuyaHTTPClient(
-        session=old_session(), http=http, credentials=TuyaCredentials("u", "wrong")
-    ) as client:
+    with (
+        httpx.Client(transport=httpx.MockTransport(handler)) as http,
+        TuyaHTTPClient(
+            session=old_session(), http=http, credentials=TuyaCredentials("u", "wrong")
+        ) as client,
+    ):
         for _ in range(3):
             with pytest.raises(TuyaAuthError):
                 client.call("test.api", "1.0")
@@ -231,9 +257,13 @@ def test_rejected_login_is_retried_only_after_the_cool_down(monkeypatch, retry_a
         return server(request)
 
     options = {} if retry_after == 3600.0 else {"auth_retry_after": retry_after}
-    with httpx.Client(transport=httpx.MockTransport(handler)) as http, TuyaHTTPClient(
-        session=old_session(), http=http, credentials=TuyaCredentials("u", "p"), **options
-    ) as client:
+    with (
+        httpx.Client(transport=httpx.MockTransport(handler)) as http,
+        TuyaHTTPClient(
+            session=old_session(), http=http, credentials=TuyaCredentials("u", "p"), **options
+        ) as client,
+    ):
+
         def rejected():
             with pytest.raises(TuyaAuthError):
                 client.call("test.api", "1.0")
@@ -271,7 +301,9 @@ async def test_async_cool_down(monkeypatch):
 
     async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as http:
         async with AsyncTuyaHTTPClient(
-            session=old_session(), http=http, credentials=TuyaCredentials("u", "p"),
+            session=old_session(),
+            http=http,
+            credentials=TuyaCredentials("u", "p"),
             auth_retry_after=60,
         ) as client:
             with pytest.raises(TuyaAuthError):

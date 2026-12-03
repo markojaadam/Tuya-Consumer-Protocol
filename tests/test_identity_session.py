@@ -41,9 +41,19 @@ def test_session_file_preserves_identity_and_restricts_permissions(tmp_path):
 
 def test_request_same_session_device_id_across_calls():
     session = make_session(sid="testsid", ecode="testecode", device_id="c" * 44)
-    first = build_request("m.life.home.space.list", "1.0", device_id=session.device_id,
-                          sid=session.sid, ecode=session.ecode)
-    second = build_request("smartlife.m.user.info.get", "1.0", device_id=session.device_id,
-                           sid=session.sid, ecode=session.ecode)
+    first = build_request(
+        "m.life.home.space.list",
+        "1.0",
+        device_id=session.device_id,
+        sid=session.sid,
+        ecode=session.ecode,
+    )
+    second = build_request(
+        "smartlife.m.user.info.get",
+        "1.0",
+        device_id=session.device_id,
+        sid=session.sid,
+        ecode=session.ecode,
+    )
     assert first.params["deviceId"] == second.params["deviceId"] == session.device_id
     assert first.params["requestId"] != second.params["requestId"]

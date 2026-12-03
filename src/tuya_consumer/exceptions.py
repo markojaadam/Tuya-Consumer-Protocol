@@ -3,6 +3,7 @@
 Several classes also inherit from the exception that v0.1.2 raised in the same
 situation, so existing ``except`` clauses keep matching.
 """
+
 from __future__ import annotations
 
 import httpx

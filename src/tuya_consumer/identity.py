@@ -1,4 +1,5 @@
 """App-installation identities (these are not IoT device IDs)."""
+
 from __future__ import annotations
 
 import secrets

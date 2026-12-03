@@ -1,4 +1,5 @@
 """Synthetic Tuya server and v0.1.2-style data for compatibility tests."""
+
 import base64
 import hashlib
 import json
@@ -56,7 +57,9 @@ class SyntheticServer:
         numbers = _PUBLIC.public_numbers()
         results = {
             "smartlife.m.user.username.token.get": {
-                "token": "t", "publicKey": str(numbers.n), "exponent": str(numbers.e),
+                "token": "t",
+                "publicKey": str(numbers.n),
+                "exponent": str(numbers.e),
             },
             "smartlife.m.user.email.password.login": {"sid": "new-sid", "ecode": "new-ecode"},
             "m.life.home.space.list": [{"gid": 1}, {"gid": 2}],
@@ -64,7 +67,8 @@ class SyntheticServer:
                 {"devId": "synthetic-device", "localKey": LOCAL_KEY, "productId": "p"}
             ],
             "smartlife.m.user.info.get": {
-                "id": "uid", "domain": {"mobileMqttsUrl": "mqtt.example.invalid"},
+                "id": "uid",
+                "domain": {"mobileMqttsUrl": "mqtt.example.invalid"},
             },
         }
         key = derive_aes_key(form["requestId"], _ECODES.get(sid))

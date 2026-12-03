@@ -1,4 +1,5 @@
 """Authenticated session state and its on-disk JSON form."""
+
 from __future__ import annotations
 
 import json
@@ -34,7 +35,8 @@ class TuyaSession:
         if not self.api_url.startswith("https://"):
             raise ValueError("api_url must use HTTPS")
         missing = [
-            name for name in ("client_id", "ch_key", "app_version", "sdk_version")
+            name
+            for name in ("client_id", "ch_key", "app_version", "sdk_version")
             if not getattr(self, name)
         ]
         if missing:
@@ -48,7 +50,8 @@ class TuyaSession:
         if not isinstance(value, dict):
             raise ValueError("Tuya session must be a JSON object")
         missing = [
-            f.name for f in fields(cls)
+            f.name
+            for f in fields(cls)
             if f.default is MISSING and f.default_factory is MISSING and f.name not in value
         ]
         if missing:

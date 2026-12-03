@@ -1,4 +1,5 @@
 """Consumer API endpoints per data-center region. Only ``eu`` has been exercised live."""
+
 from __future__ import annotations
 
 REGIONS: dict[str, str] = {

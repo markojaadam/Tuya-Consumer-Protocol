@@ -1,4 +1,5 @@
 """MQTT broker endpoint, password and client ID."""
+
 from __future__ import annotations
 
 import hashlib

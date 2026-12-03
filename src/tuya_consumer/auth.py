@@ -1,4 +1,5 @@
 """Email + password login. MFA and phone-number accounts are not supported."""
+
 from __future__ import annotations
 
 from typing import Any
@@ -30,9 +31,7 @@ def _check_input(username: str, password: str, country_code: str, device_id: str
     return device_id
 
 
-def _target(
-    country_code: str | None, region: str | None, api_url: str | None
-) -> tuple[str, str]:
+def _target(country_code: str | None, region: str | None, api_url: str | None) -> tuple[str, str]:
     """Resolve the country code and endpoint, including the v0.1.2 defaults."""
     if country_code is None:
         if region is not None:
@@ -50,7 +49,10 @@ def _token_payload(username: str, country_code: str) -> dict[str, Any]:
 
 
 def _login_payload(
-    token_response: dict[str, Any], username: str, password: str, country_code: str,
+    token_response: dict[str, Any],
+    username: str,
+    password: str,
+    country_code: str,
     profile: AppProfile,
 ) -> dict[str, Any]:
     token = token_response.get("result")
@@ -63,24 +65,37 @@ def _login_payload(
         password, str(token["publicKey"]), str(token["exponent"]), profile=profile
     )
     return {
-        "countryCode": country_code, "email": username, "passwd": encrypted,
+        "countryCode": country_code,
+        "email": username,
+        "passwd": encrypted,
         "options": '{"group": 1,"mfaCode": ""}',
-        "token": str(token["token"]), "ifencrypt": 1,
+        "token": str(token["token"]),
+        "ifencrypt": 1,
     }
 
 
 def _session(
-    response: dict[str, Any], *, device_id: str, api_url: str, country_code: str,
+    response: dict[str, Any],
+    *,
+    device_id: str,
+    api_url: str,
+    country_code: str,
     profile: AppProfile,
 ) -> TuyaSession:
     result = response.get("result")
     if not isinstance(result, dict) or not result.get("sid") or not result.get("ecode"):
         raise TuyaProtocolError("Login result is missing sid/ecode")
     return TuyaSession(
-        sid=str(result["sid"]), ecode=str(result["ecode"]), device_id=device_id,
-        api_url=api_url, country_code=country_code, profile=profile.name,
-        client_id=profile.client_id, ch_key=profile.ch_key,
-        app_version=profile.app_version, sdk_version=profile.sdk_version,
+        sid=str(result["sid"]),
+        ecode=str(result["ecode"]),
+        device_id=device_id,
+        api_url=api_url,
+        country_code=country_code,
+        profile=profile.name,
+        client_id=profile.client_id,
+        ch_key=profile.ch_key,
+        app_version=profile.app_version,
+        sdk_version=profile.sdk_version,
     )
 
 
@@ -107,16 +122,22 @@ def authenticate(
         api_url=url, device_id=device_id, profile=profile, client_info=client_info, http=http
     ) as client:
         token = client.call(
-            TOKEN_API, "2.0", payload=_token_payload(username, country_code),
+            TOKEN_API,
+            "2.0",
+            payload=_token_payload(username, country_code),
             session_required=False,
         )
         response = client.call(
-            LOGIN_API, "3.0",
+            LOGIN_API,
+            "3.0",
             payload=_login_payload(token, username, password, country_code, profile),
             session_required=False,
         )
     return _session(
-        response, device_id=device_id, api_url=url, country_code=country_code,
+        response,
+        device_id=device_id,
+        api_url=url,
+        country_code=country_code,
         profile=profile,
     )
 
@@ -140,15 +161,21 @@ async def async_authenticate(
         api_url=url, device_id=device_id, profile=profile, client_info=client_info, http=http
     ) as client:
         token = await client.call(
-            TOKEN_API, "2.0", payload=_token_payload(username, country_code),
+            TOKEN_API,
+            "2.0",
+            payload=_token_payload(username, country_code),
             session_required=False,
         )
         response = await client.call(
-            LOGIN_API, "3.0",
+            LOGIN_API,
+            "3.0",
             payload=_login_payload(token, username, password, country_code, profile),
             session_required=False,
         )
     return _session(
-        response, device_id=device_id, api_url=url, country_code=country_code,
+        response,
+        device_id=device_id,
+        api_url=url,
+        country_code=country_code,
         profile=profile,
     )

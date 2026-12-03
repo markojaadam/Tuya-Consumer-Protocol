@@ -1,4 +1,5 @@
 """Offline tests of the MQTT transport."""
+
 from types import SimpleNamespace
 
 import pytest
@@ -19,8 +20,11 @@ KEY = "0123456789abcdef"
 
 def make_session(**changes):
     fields = {
-        "sid": "dummy-sid", "ecode": "dummy-ecode", "device_id": "a" * 44,
-        "api_url": "https://a1.tuyaeu.com/api.json", "country_code": "1",
+        "sid": "dummy-sid",
+        "ecode": "dummy-ecode",
+        "device_id": "a" * 44,
+        "api_url": "https://a1.tuyaeu.com/api.json",
+        "country_code": "1",
     }
     return TuyaSession(**{**fields, **changes})
 

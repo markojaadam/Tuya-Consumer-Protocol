@@ -15,7 +15,7 @@ from tuya_consumer.auth import LOGIN_API, TOKEN_API
 
 def encrypted_envelope(obj, key):
     data = json.dumps({"success": True, "result": obj}).encode()
-    nonce = b"\xAA" * 12
+    nonce = b"\xaa" * 12
     result = base64.b64encode(nonce + AESGCM(key).encrypt(nonce, data, None)).decode()
     timestamp = "1792313510"
     sign = hashlib.md5(f"result={result}||t={timestamp}||{key.decode()}".encode()).hexdigest()
@@ -32,13 +32,20 @@ def test_two_fresh_authentications_have_different_device_ids():
         form = {k: v[0] for k, v in parse_qs(req.content.decode()).items()}
         seen_requests.append(form)
         key = derive_aes_key(form["requestId"])
-        obj = ({"token": token, "publicKey": str(public.n), "exponent": str(public.e)}
-               if form["a"] == TOKEN_API else {"sid": "dummy-sid", "ecode": "dummy-ecode"})
+        obj = (
+            {"token": token, "publicKey": str(public.n), "exponent": str(public.e)}
+            if form["a"] == TOKEN_API
+            else {"sid": "dummy-sid", "ecode": "dummy-ecode"}
+        )
         return httpx.Response(200, json=encrypted_envelope(obj, key))
 
     with httpx.Client(transport=httpx.MockTransport(handler)) as http:
-        sess1 = authenticate("user@example.invalid", "password", country_code="1", region="eu", http=http)
-        sess2 = authenticate("user@example.invalid", "password", country_code="1", region="eu", http=http)
+        sess1 = authenticate(
+            "user@example.invalid", "password", country_code="1", region="eu", http=http
+        )
+        sess2 = authenticate(
+            "user@example.invalid", "password", country_code="1", region="eu", http=http
+        )
 
     assert sess1.device_id != sess2.device_id
     assert [f["a"] for f in seen_requests] == [TOKEN_API, LOGIN_API, TOKEN_API, LOGIN_API]
@@ -67,8 +74,12 @@ def test_explicit_app_identity_reused_by_new_login():
 
     with httpx.Client(transport=httpx.MockTransport(handler)) as http:
         session = authenticate(
-            "user@example.invalid", "password",
-            country_code="1", region="eu", device_id=app_id, http=http,
+            "user@example.invalid",
+            "password",
+            country_code="1",
+            region="eu",
+            device_id=app_id,
+            http=http,
         )
     assert session.device_id == app_id
     assert len(seen) == 2
@@ -96,8 +107,12 @@ async def test_async_explicit_app_identity_reused_by_new_login():
 
     async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as http:
         session = await async_authenticate(
-            "user@example.invalid", "password",
-            country_code="1", region="eu", device_id=app_id, http=http,
+            "user@example.invalid",
+            "password",
+            country_code="1",
+            region="eu",
+            device_id=app_id,
+            http=http,
         )
     assert session.device_id == app_id
     assert len(seen) == 2

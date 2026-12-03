@@ -1,4 +1,5 @@
 """Defaults kept so that code written for v0.1.2 keeps working."""
+
 from __future__ import annotations
 
 import warnings

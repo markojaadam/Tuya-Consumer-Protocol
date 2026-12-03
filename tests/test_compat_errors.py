@@ -1,4 +1,5 @@
 """Exceptions must still match the types v0.1.2 raised."""
+
 import httpx
 import pytest
 from compat_helpers import V012_SESSION
@@ -19,9 +20,10 @@ from tuya_consumer import (
 
 def call(handler, **options):
     session = TuyaSession.from_dict(V012_SESSION)
-    with httpx.Client(transport=httpx.MockTransport(handler)) as http, TuyaHTTPClient(
-        session=session, http=http, **options
-    ) as client:
+    with (
+        httpx.Client(transport=httpx.MockTransport(handler)) as http,
+        TuyaHTTPClient(session=session, http=http, **options) as client,
+    ):
         client.call("test.api", "1.0")
 
 
@@ -37,8 +39,13 @@ def raising(kind):
 )
 def test_transport_failures_still_match_httpx(kind):
     expected = next(
-        base for base in (httpx.TimeoutException, httpx.ConnectError, httpx.TransportError,
-                          httpx.HTTPError)
+        base
+        for base in (
+            httpx.TimeoutException,
+            httpx.ConnectError,
+            httpx.TransportError,
+            httpx.HTTPError,
+        )
         if issubclass(kind, base)
     )
     with pytest.raises(expected) as caught:
@@ -58,8 +65,10 @@ def test_status_error_keeps_response():
 
 @pytest.mark.parametrize(
     ("response", "code"),
-    [(httpx.Response(200, text="<html>"), "NON_JSON_RESPONSE"),
-     (httpx.Response(200, json=[]), "INVALID_ENVELOPE")],
+    [
+        (httpx.Response(200, text="<html>"), "NON_JSON_RESPONSE"),
+        (httpx.Response(200, json=[]), "INVALID_ENVELOPE"),
+    ],
 )
 def test_malformed_responses_are_still_api_errors(response, code):
     with pytest.raises(TuyaAPIError) as caught:
@@ -89,9 +98,10 @@ def test_garbled_login_response_is_not_latched_as_a_rejected_password():
         return httpx.Response(200, json={"errorCode": "USER_SESSION_INVALID"})
 
     session = TuyaSession.from_dict(V012_SESSION)
-    with httpx.Client(transport=httpx.MockTransport(handler)) as http, TuyaHTTPClient(
-        session=session, http=http, credentials=TuyaCredentials("u", "p")
-    ) as client:
+    with (
+        httpx.Client(transport=httpx.MockTransport(handler)) as http,
+        TuyaHTTPClient(session=session, http=http, credentials=TuyaCredentials("u", "p")) as client,
+    ):
         for _ in range(2):
             with pytest.raises(TuyaAPIError) as caught:
                 client.call("test.api", "1.0")

@@ -1,4 +1,5 @@
 """In-memory paho replacement shared by the MQTT transport tests."""
+
 import sys
 from types import ModuleType, SimpleNamespace
 

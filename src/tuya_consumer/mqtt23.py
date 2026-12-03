@@ -3,6 +3,7 @@
 Layout: ``b"2.3" | sequence u32 | origin u32 | reserved u8 | nonce 12 | ciphertext | tag 16``.
 The first 12 bytes are the AES-GCM additional authenticated data.
 """
+
 from __future__ import annotations
 
 import json

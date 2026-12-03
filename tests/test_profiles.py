@@ -1,4 +1,5 @@
 """Regions, app profiles and session compatibility."""
+
 from dataclasses import replace
 
 import pytest
@@ -14,15 +15,22 @@ from tuya_consumer.http_client import build_request
 from tuya_consumer.regions import resolve_api_url
 
 FIELDS = {
-    "sid": "sid", "ecode": "ecode", "device_id": "a" * 44,
-    "api_url": REGIONS["us"], "country_code": "1",
+    "sid": "sid",
+    "ecode": "ecode",
+    "device_id": "a" * 44,
+    "api_url": REGIONS["us"],
+    "country_code": "1",
 }
 
 
 def test_region_or_url_but_not_both():
     assert resolve_api_url("US") == REGIONS["us"]
-    for bad in ({}, {"region": "eu", "api_url": REGIONS["eu"]}, {"region": "mars"},
-                {"api_url": "http://example.invalid"}):
+    for bad in (
+        {},
+        {"region": "eu", "api_url": REGIONS["eu"]},
+        {"region": "mars"},
+        {"api_url": "http://example.invalid"},
+    ):
         with pytest.raises(ValueError):
             resolve_api_url(**bad)
 

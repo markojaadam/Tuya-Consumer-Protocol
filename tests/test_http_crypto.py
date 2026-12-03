@@ -4,8 +4,12 @@ import hashlib
 import pytest
 
 from tuya_consumer.http_crypto import (
-    decrypt_response_payload, derive_aes_key,
-    encrypt_password, encrypt_post_data, sign_request, signed_canonical_string,
+    decrypt_response_payload,
+    derive_aes_key,
+    encrypt_password,
+    encrypt_post_data,
+    sign_request,
+    signed_canonical_string,
     verify_response_signature,
 )
 
@@ -27,8 +31,8 @@ PASSWORD_CIPHER = (
 
 
 def test_fixed_key_and_signature_vectors():
-    assert derive_aes_key(RID, ECODE) == b'ccbe802cacf79512'
-    assert derive_aes_key(RID) == b'8e3a616e165c9af7'
+    assert derive_aes_key(RID, ECODE) == b"ccbe802cacf79512"
+    assert derive_aes_key(RID) == b"8e3a616e165c9af7"
     assert signed_canonical_string(FORM) == CANONICAL
     assert sign_request(FORM) == SIGNATURE
 

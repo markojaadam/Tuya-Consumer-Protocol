@@ -1,4 +1,5 @@
 """Interface expectations of consumers written for v0.1.2 (synthetic data only)."""
+
 import asyncio
 import warnings
 from functools import partial
@@ -26,7 +27,8 @@ def server(monkeypatch):
     for name in ("Client", "AsyncClient"):
         real = getattr(httpx, name)
         monkeypatch.setattr(
-            httpx, name,
+            httpx,
+            name,
             lambda *a, _real=real, **kw: _real(*a, transport=httpx.MockTransport(fake), **kw),
         )
     return fake
@@ -74,13 +76,21 @@ def test_positional_construction_and_attributes():
 
 
 def test_stored_app_metadata_is_sent_like_v012(server):
-    stored = {**V012_SESSION, "client_id": "cid", "ch_key": "chk",
-              "app_version": "1.2.3", "sdk_version": "4.5.6"}
+    stored = {
+        **V012_SESSION,
+        "client_id": "cid",
+        "ch_key": "chk",
+        "app_version": "1.2.3",
+        "sdk_version": "4.5.6",
+    }
     with TuyaHTTPClient(session=TuyaSession.from_dict(stored)) as client:
         client.call("test.api", "1.0")
     form = server.requests[0]
     assert (form["clientId"], form["chKey"], form["appVersion"], form["sdkVersion"]) == (
-        "cid", "chk", "1.2.3", "4.5.6",
+        "cid",
+        "chk",
+        "1.2.3",
+        "4.5.6",
     )
     assert server.headers[0]["user-agent"] == "Thing-UA=APP/Android/1.2.3/SDK/4.5.6"
 
@@ -97,9 +107,10 @@ def test_client_without_session_or_region():
 
 def test_api_url_alongside_session_is_ignored():
     session = TuyaSession.from_dict(V012_SESSION)
-    with pytest.warns(DeprecationWarning), TuyaHTTPClient(
-        session=session, api_url="https://other.invalid/api.json"
-    ) as client:
+    with (
+        pytest.warns(DeprecationWarning),
+        TuyaHTTPClient(session=session, api_url="https://other.invalid/api.json") as client,
+    ):
         assert client.api_url == session.api_url
 
 
@@ -107,7 +118,8 @@ def test_find_local_key_keyword_and_early_exit(server):
     with TuyaHTTPClient(session=TuyaSession.from_dict(V012_SESSION)) as client:
         assert find_local_key(client, device_id="synthetic-device") == LOCAL_KEY
     assert [r["a"] for r in server.requests] == [
-        "m.life.home.space.list", "m.life.my.group.device.list",
+        "m.life.home.space.list",
+        "m.life.my.group.device.list",
     ]
 
 

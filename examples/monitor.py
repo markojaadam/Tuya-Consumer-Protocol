@@ -1,4 +1,5 @@
 """Read-only MQTT monitoring: python examples/monitor.py --dev-id DEVICE_ID"""
+
 import argparse
 import json
 import time
@@ -29,7 +30,9 @@ def on_update(dev_id, frame):
 
 
 client = TuyaMQTTClient(
-    session, endpoint, on_update=on_update,
+    session,
+    endpoint,
+    on_update=on_update,
     on_error=lambda dev_id, exc: print("error", dev_id, exc),
 )
 client.subscribe_device(args.dev_id, key)

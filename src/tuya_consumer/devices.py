@@ -1,4 +1,5 @@
 """Home and device discovery through the consumer HTTP API."""
+
 from __future__ import annotations
 
 from dataclasses import dataclass, field
@@ -44,8 +45,12 @@ def _valid_key(value: Any) -> str | None:
 def _devices(response: dict[str, Any], home_id: int) -> list[Device]:
     return [
         Device(
-            dev_id=str(item["devId"]), home_id=home_id, name=item.get("name"),
-            product_id=item.get("productId"), local_key=_valid_key(item.get("localKey")), raw=item,
+            dev_id=str(item["devId"]),
+            home_id=home_id,
+            name=item.get("name"),
+            product_id=item.get("productId"),
+            local_key=_valid_key(item.get("localKey")),
+            raw=item,
         )
         for item in _result_list(response, "device-list")
         if isinstance(item, dict) and item.get("devId")

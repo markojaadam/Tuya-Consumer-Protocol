@@ -1,4 +1,5 @@
 """``et=3`` request signing, AES-GCM, response signatures and login password RSA."""
+
 from __future__ import annotations
 
 import base64
@@ -17,10 +18,24 @@ from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 from .exceptions import TuyaDecryptError, TuyaProtocolError
 from .profiles import TUYA_SMART, AppProfile
 
-SIGNED_FIELDS = frozenset({
-    "a", "appVersion", "chKey", "clientId", "deviceId", "et", "lang", "os",
-    "postData", "requestId", "sid", "time", "ttid", "v",
-})
+SIGNED_FIELDS = frozenset(
+    {
+        "a",
+        "appVersion",
+        "chKey",
+        "clientId",
+        "deviceId",
+        "et",
+        "lang",
+        "os",
+        "postData",
+        "requestId",
+        "sid",
+        "time",
+        "ttid",
+        "v",
+    }
+)
 
 
 def derive_aes_key(
@@ -74,7 +89,7 @@ def sign_request(params: dict[str, str], *, profile: AppProfile = TUYA_SMART) ->
 
 
 def verify_response_signature(envelope: dict[str, Any], key: bytes) -> None:
-    signed = f'result={envelope["result"]}||t={envelope["t"]}||{key.decode("ascii")}'
+    signed = f"result={envelope['result']}||t={envelope['t']}||{key.decode('ascii')}"
     expected = hashlib.md5(signed.encode("utf-8")).hexdigest()
     received = str(envelope["sign"]).lower().encode("utf-8")
     if not hmac.compare_digest(expected.encode("ascii"), received):
@@ -82,7 +97,10 @@ def verify_response_signature(envelope: dict[str, Any], key: bytes) -> None:
 
 
 def encrypt_password(
-    password: str, modulus_decimal: str, exponent_decimal: str, *,
+    password: str,
+    modulus_decimal: str,
+    exponent_decimal: str,
+    *,
     profile: AppProfile = TUYA_SMART,
 ) -> str:
     """RSA over MD5(password) with the app's fixed PKCS#1 v1.5 style padding.

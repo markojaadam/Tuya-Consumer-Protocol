@@ -1,4 +1,5 @@
 """Sync and asyncio clients for the Tuya consumer HTTP API (``et=3``)."""
+
 from __future__ import annotations
 
 import asyncio
@@ -91,8 +92,10 @@ def build_request(
     ``app_version``, ``sdk_version``, ``client_id`` and ``ch_key`` override the profile.
     """
     overrides = {
-        "app_version": app_version, "sdk_version": sdk_version,
-        "client_id": client_id, "ch_key": ch_key,
+        "app_version": app_version,
+        "sdk_version": sdk_version,
+        "client_id": client_id,
+        "ch_key": ch_key,
     }
     profile = replace(profile, **{name: value for name, value in overrides.items() if value})
     if (sid is None) != (ecode is None):
@@ -155,7 +158,8 @@ def parse_response(response: httpx.Response, context: RequestContext) -> dict[st
     if not response.is_success:
         raise TuyaHTTPStatusError(
             f"Tuya API {context.api}: HTTP {response.status_code}",
-            request=response.request, response=response,
+            request=response.request,
+            response=response,
         )
     try:
         envelope = response.json()
@@ -168,7 +172,8 @@ def parse_response(response: httpx.Response, context: RequestContext) -> dict[st
         raise _response_error(context.api, envelope)
     verify_response_signature(envelope, context.key)
     plain = decrypt_response_payload(
-        envelope["result"], context.key,
+        envelope["result"],
+        context.key,
         gzipped=response.headers.get("x-content-compress", "").lower() == "gzip",
     )
     if not isinstance(plain, dict):
@@ -231,9 +236,14 @@ class _BaseClient:
         if session_required and session is None:
             raise ValueError("This API requires an authenticated session")
         context = build_request(
-            api, version, payload=payload, device_id=self.device_id,
-            sid=session.sid if session else None, ecode=session.ecode if session else None,
-            profile=self.profile, client_info=self.client_info,
+            api,
+            version,
+            payload=payload,
+            device_id=self.device_id,
+            sid=session.sid if session else None,
+            ecode=session.ecode if session else None,
+            profile=self.profile,
+            client_info=self.client_info,
             app_version=session.app_version if session else None,
             sdk_version=session.sdk_version if session else None,
             client_id=session.client_id if session else None,
@@ -285,7 +295,8 @@ class TuyaHTTPClient(_BaseClient):
     """
 
     def __init__(
-        self, *,
+        self,
+        *,
         session: TuyaSession | None = None,
         region: str | None = None,
         api_url: str | None = None,
@@ -298,8 +309,13 @@ class TuyaHTTPClient(_BaseClient):
         on_session_updated: Callable[[TuyaSession], None] | None = None,
     ) -> None:
         super().__init__(
-            session=session, region=region, api_url=api_url, device_id=device_id,
-            profile=profile, client_info=client_info, credentials=credentials,
+            session=session,
+            region=region,
+            api_url=api_url,
+            device_id=device_id,
+            profile=profile,
+            client_info=client_info,
+            credentials=credentials,
             auth_retry_after=auth_retry_after,
         )
         self._http = http or httpx.Client(timeout=30, follow_redirects=False)
@@ -316,8 +332,10 @@ class TuyaHTTPClient(_BaseClient):
             self._raise_if_auth_failed()
             try:
                 updated = authenticate(
-                    self._credentials.username, self._credentials.password,
-                    http=self._http, **self._login_arguments(failed),
+                    self._credentials.username,
+                    self._credentials.password,
+                    http=self._http,
+                    **self._login_arguments(failed),
                 )
             except TuyaProtocolError:
                 raise
@@ -361,7 +379,8 @@ class AsyncTuyaHTTPClient(_BaseClient):
     """asyncio counterpart of ``TuyaHTTPClient``; the session callback may be async."""
 
     def __init__(
-        self, *,
+        self,
+        *,
         session: TuyaSession | None = None,
         region: str | None = None,
         api_url: str | None = None,
@@ -374,8 +393,13 @@ class AsyncTuyaHTTPClient(_BaseClient):
         on_session_updated: Callable[[TuyaSession], Awaitable[None] | None] | None = None,
     ) -> None:
         super().__init__(
-            session=session, region=region, api_url=api_url, device_id=device_id,
-            profile=profile, client_info=client_info, credentials=credentials,
+            session=session,
+            region=region,
+            api_url=api_url,
+            device_id=device_id,
+            profile=profile,
+            client_info=client_info,
+            credentials=credentials,
             auth_retry_after=auth_retry_after,
         )
         self._http = http or httpx.AsyncClient(timeout=30, follow_redirects=False)
@@ -392,8 +416,10 @@ class AsyncTuyaHTTPClient(_BaseClient):
             self._raise_if_auth_failed()
             try:
                 updated = await async_authenticate(
-                    self._credentials.username, self._credentials.password,
-                    http=self._http, **self._login_arguments(failed),
+                    self._credentials.username,
+                    self._credentials.password,
+                    http=self._http,
+                    **self._login_arguments(failed),
                 )
             except TuyaProtocolError:
                 raise

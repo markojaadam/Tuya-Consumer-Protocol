@@ -1,4 +1,5 @@
 """MQTT lifecycle as used by v0.1.2 consumers (in-memory paho)."""
+
 import threading
 from types import SimpleNamespace
 
@@ -21,8 +22,9 @@ def make_client(**callbacks):
 
 
 def deliver(client, dev_id="synthetic-device"):
-    payload = encode_frame(local_key=LOCAL_KEY, sequence=1, origin=1, protocol=4,
-                           data={"dps": {"1": True}})
+    payload = encode_frame(
+        local_key=LOCAL_KEY, sequence=1, origin=1, protocol=4, data={"dps": {"1": True}}
+    )
     message = SimpleNamespace(topic=f"smart/mb/in/{dev_id}", payload=payload)
     client._mqtt.on_message(client._mqtt, None, message)
 

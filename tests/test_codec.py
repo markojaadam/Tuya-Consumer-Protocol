@@ -8,8 +8,13 @@ KEY = "0123456789abcdef"
 def test_known_header_and_roundtrip():
     nonce = bytes.fromhex("00112233445566778899aabb")
     frame = encode_frame(
-        local_key=KEY, sequence=3, origin=814846, protocol=5,
-        data={"dps": {"3": 215}}, timestamp=1792313510, nonce=nonce,
+        local_key=KEY,
+        sequence=3,
+        origin=814846,
+        protocol=5,
+        data={"dps": {"3": 215}},
+        timestamp=1792313510,
+        nonce=nonce,
     )
     assert frame[:3] == b"2.3"
     assert frame[3:7] == (3).to_bytes(4, "big")
@@ -23,14 +28,21 @@ def test_known_header_and_roundtrip():
     assert parsed.protocol == 5
     assert parsed.dps == {"3": 215}
     assert parsed.message == {
-        "data": {"dps": {"3": 215}}, "protocol": 5, "t": 1792313510,
+        "data": {"dps": {"3": 215}},
+        "protocol": 5,
+        "t": 1792313510,
     }
 
 
 def test_fixed_frame_vector():
     frame = encode_frame(
-        local_key=KEY, sequence=3, origin=1234, protocol=5,
-        data={"dps": {"3": 215}}, timestamp=1700000000, nonce=bytes(range(12)),
+        local_key=KEY,
+        sequence=3,
+        origin=1234,
+        protocol=5,
+        data={"dps": {"3": 215}},
+        timestamp=1700000000,
+        nonce=bytes(range(12)),
     )
     assert frame.hex() == (
         "322e3300000003000004d200000102030405060708090a0b861da07c6a15190c9304636ab3b98a56"
@@ -40,8 +52,11 @@ def test_fixed_frame_vector():
 
 
 def test_decrypt_authenticates_header():
-    frame = bytearray(encode_frame(local_key=KEY, sequence=3, origin=4, protocol=4,
-                                  data={"dps": {"2": "temporary"}}))
+    frame = bytearray(
+        encode_frame(
+            local_key=KEY, sequence=3, origin=4, protocol=4, data={"dps": {"2": "temporary"}}
+        )
+    )
     frame[8] ^= 1
     with pytest.raises(TuyaProtocolError):
         decode_frame(bytes(frame), KEY)

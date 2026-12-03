@@ -4,6 +4,7 @@ Device-specific DP meanings are deliberately out of scope. Callbacks run on
 paho's network thread; calls that wait for an acknowledgement are refused there
 because they could never complete.
 """
+
 from __future__ import annotations
 
 import logging
@@ -209,7 +210,7 @@ class TuyaMQTTClient:
     def _handle_message(self, client: Any, userdata: Any, msg: Any) -> None:
         if not msg.topic.startswith(_IN_PREFIX):
             return
-        dev_id = msg.topic[len(_IN_PREFIX):]
+        dev_id = msg.topic[len(_IN_PREFIX) :]
         with self._lock:
             local_key = self._keys.get(dev_id)
         if local_key is None or not msg.payload.startswith(PREFIX):
@@ -276,7 +277,8 @@ class TuyaMQTTClient:
                 self._mqtt.connect(self._endpoint.host, self._endpoint.port, keepalive=60)
             except OSError as exc:
                 kind = (
-                    TuyaMQTTConnectTimeoutError if isinstance(exc, TimeoutError)
+                    TuyaMQTTConnectTimeoutError
+                    if isinstance(exc, TimeoutError)
                     else TuyaMQTTConnectError
                 )
                 raise kind(f"MQTT connect failed: {type(exc).__name__}") from exc
@@ -326,8 +328,11 @@ class TuyaMQTTClient:
             raise KeyError("Register the device with subscribe_device() first")
         sequence, origin = self._sand_o.next()
         payload = encode_frame(
-            local_key=local_key, sequence=sequence, origin=origin,
-            protocol=protocol, data=data,
+            local_key=local_key,
+            sequence=sequence,
+            origin=origin,
+            protocol=protocol,
+            data=data,
         )
         info = self._mqtt.publish(_OUT_PREFIX + dev_id, payload, qos=1, retain=False)
         if info.rc != self._mqtt_module.MQTT_ERR_SUCCESS:

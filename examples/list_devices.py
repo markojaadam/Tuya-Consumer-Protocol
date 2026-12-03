@@ -1,4 +1,5 @@
 """List the account's devices without printing their local keys."""
+
 import sys
 
 from tuya_consumer import TuyaHTTPClient, TuyaSession, list_devices

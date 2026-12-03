@@ -5,6 +5,7 @@ identify that application, not any user. They may stop working when Tuya
 changes its app. To target another app or version, build your own ``AppProfile``
 and register it with ``register_profile``.
 """
+
 from __future__ import annotations
 
 import json
@@ -45,14 +46,28 @@ class ClientInfo:
 
 
 _MINIAPP_VERSIONS = {
-    "AIKit": "2.1.9", "AIStreamKit": "2.2.14", "AVideoKit": "1.0.9",
-    "BaseKit": "3.40.3", "BizKit": "4.33.6", "CategoryCommonBizKit": "6.4.1",
-    "DeviceKit": "7.9.9", "HealthKit": "7.9.4", "HomeKit": "3.23.4",
-    "IPCKit": "7.10.2", "LightKit": "1.0.19", "MapKit": "7.10.1",
-    "MediaKit": "3.7.0", "MediaPlayerKit": "1.0.34", "MiniKit": "3.36.1",
-    "P2PKit": "7.7.6", "PlayNetKit": "7.10.0", "SweeperKit": "2.0.0",
-    "ThirdAuthKit": "1.0.15", "ThirdPartyDeviceKit": "1.0.0-rc.4",
-    "WearKit": "3.3.2", "container": "3.51.24",
+    "AIKit": "2.1.9",
+    "AIStreamKit": "2.2.14",
+    "AVideoKit": "1.0.9",
+    "BaseKit": "3.40.3",
+    "BizKit": "4.33.6",
+    "CategoryCommonBizKit": "6.4.1",
+    "DeviceKit": "7.9.9",
+    "HealthKit": "7.9.4",
+    "HomeKit": "3.23.4",
+    "IPCKit": "7.10.2",
+    "LightKit": "1.0.19",
+    "MapKit": "7.10.1",
+    "MediaKit": "3.7.0",
+    "MediaPlayerKit": "1.0.34",
+    "MiniKit": "3.36.1",
+    "P2PKit": "7.7.6",
+    "PlayNetKit": "7.10.0",
+    "SweeperKit": "2.0.0",
+    "ThirdAuthKit": "1.0.15",
+    "ThirdPartyDeviceKit": "1.0.0-rc.4",
+    "WearKit": "3.3.2",
+    "container": "3.51.24",
 }
 
 TUYA_SMART = AppProfile(
