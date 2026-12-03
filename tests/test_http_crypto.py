@@ -13,10 +13,15 @@ from tuya_consumer.http_crypto import (
     verify_response_signature,
 )
 
-
 RID = "00000000-1111-2222-3333-444444444444"
 ECODE = "example-ecode"
-FORM = {"a": "demo", "deviceId": "a" * 44, "postData": "ABC", "time": "12345", "ignored": "x"}
+FORM = {
+    "a": "demo",
+    "deviceId": "a" * 44,
+    "postData": "ABC",
+    "time": "12345",
+    "ignored": "x",
+}
 CANONICAL = (
     "a=demo||deviceId=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa||postData=b1df0c4f"
     "902fbdd23525e93270b4a5d2||time=12345"

@@ -29,7 +29,9 @@ def server(monkeypatch):
         monkeypatch.setattr(
             httpx,
             name,
-            lambda *a, _real=real, **kw: _real(*a, transport=httpx.MockTransport(fake), **kw),
+            lambda *a, _real=real, **kw: _real(
+                *a, transport=httpx.MockTransport(fake), **kw
+            ),
         )
     return fake
 
@@ -86,7 +88,12 @@ def test_stored_app_metadata_is_sent_like_v012(server):
     with TuyaHTTPClient(session=TuyaSession.from_dict(stored)) as client:
         client.call("test.api", "1.0")
     form = server.requests[0]
-    assert (form["clientId"], form["chKey"], form["appVersion"], form["sdkVersion"]) == (
+    assert (
+        form["clientId"],
+        form["chKey"],
+        form["appVersion"],
+        form["sdkVersion"],
+    ) == (
         "cid",
         "chk",
         "1.2.3",
@@ -109,7 +116,9 @@ def test_api_url_alongside_session_is_ignored():
     session = TuyaSession.from_dict(V012_SESSION)
     with (
         pytest.warns(DeprecationWarning),
-        TuyaHTTPClient(session=session, api_url="https://other.invalid/api.json") as client,
+        TuyaHTTPClient(
+            session=session, api_url="https://other.invalid/api.json"
+        ) as client,
     ):
         assert client.api_url == session.api_url
 

@@ -4,11 +4,11 @@ from __future__ import annotations
 
 import asyncio
 import base64
+import hashlib
+import json
 from collections import Counter
 from concurrent.futures import ThreadPoolExecutor
 from threading import Barrier
-import hashlib
-import json
 from urllib.parse import parse_qs
 
 import httpx
@@ -16,7 +16,6 @@ import pytest
 from cryptography.hazmat.primitives.asymmetric import rsa
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 
-from tuya_consumer import http_client
 from tuya_consumer import (
     AsyncTuyaHTTPClient,
     TuyaAuthError,
@@ -24,6 +23,7 @@ from tuya_consumer import (
     TuyaHTTPClient,
     TuyaSession,
     TuyaSessionInvalidError,
+    http_client,
 )
 from tuya_consumer.auth import LOGIN_API, TOKEN_API
 from tuya_consumer.http_crypto import derive_aes_key
@@ -34,7 +34,9 @@ def encrypted_envelope(obj: dict, key: bytes):
     nonce = b"\xaa" * 12
     result = base64.b64encode(nonce + AESGCM(key).encrypt(nonce, data, None)).decode()
     timestamp = "1792313510"
-    sign = hashlib.md5(f"result={result}||t={timestamp}||{key.decode()}".encode()).hexdigest()
+    sign = hashlib.md5(
+        f"result={result}||t={timestamp}||{key.decode()}".encode()
+    ).hexdigest()
     return {"result": result, "sign": sign, "t": timestamp}
 
 
@@ -72,7 +74,11 @@ class FakeTuyaServer:
         elif api == LOGIN_API:
             obj = {"success": True, "result": {"sid": "new-sid", "ecode": "new-ecode"}}
         elif form.get("sid") == "old-sid" or self.always_invalid:
-            obj = {"success": False, "errorCode": "USER_SESSION_INVALID", "status": "error"}
+            obj = {
+                "success": False,
+                "errorCode": "USER_SESSION_INVALID",
+                "status": "error",
+            }
             if not self.signed_failure:
                 return httpx.Response(200, json={"t": 1792314367333, **obj})
         else:
@@ -160,7 +166,9 @@ def test_sync_concurrent_expired_requests_share_one_login():
             on_session_updated=saved.append,
         ) as client:
             with ThreadPoolExecutor(max_workers=3) as executor:
-                jobs = [executor.submit(client.call, "test.api", "1.0") for _ in range(3)]
+                jobs = [
+                    executor.submit(client.call, "test.api", "1.0") for _ in range(3)
+                ]
                 assert all(job.result()["result"] == {"answer": 42} for job in jobs)
     assert len(saved) == 1
     assert server.counts[TOKEN_API] == server.counts[LOGIN_API] == 1
@@ -224,7 +232,9 @@ def test_rejected_login_is_not_repeated_until_credentials_change():
         form = {k: v[0] for k, v in parse_qs(request.content.decode()).items()}
         if reject and form["a"] == TOKEN_API:
             server.counts[TOKEN_API] += 1
-            return httpx.Response(200, json={"success": False, "errorCode": "BAD_PASSWORD"})
+            return httpx.Response(
+                200, json={"success": False, "errorCode": "BAD_PASSWORD"}
+            )
         return server(request)
 
     with (
@@ -244,7 +254,9 @@ def test_rejected_login_is_not_repeated_until_credentials_change():
 
 
 @pytest.mark.parametrize(("retry_after", "recovers"), [(3600.0, True), (None, False)])
-def test_rejected_login_is_retried_only_after_the_cool_down(monkeypatch, retry_after, recovers):
+def test_rejected_login_is_retried_only_after_the_cool_down(
+    monkeypatch, retry_after, recovers
+):
     now = [1000.0]
     monkeypatch.setattr(http_client, "_clock", lambda: now[0])
     server = FakeTuyaServer()
@@ -254,14 +266,19 @@ def test_rejected_login_is_retried_only_after_the_cool_down(monkeypatch, retry_a
         form = {k: v[0] for k, v in parse_qs(request.content.decode()).items()}
         if reject[0] and form["a"] == TOKEN_API:
             server.counts[TOKEN_API] += 1
-            return httpx.Response(200, json={"success": False, "errorCode": "TEMPORARY"})
+            return httpx.Response(
+                200, json={"success": False, "errorCode": "TEMPORARY"}
+            )
         return server(request)
 
     options = {} if retry_after == 3600.0 else {"auth_retry_after": retry_after}
     with (
         httpx.Client(transport=httpx.MockTransport(handler)) as http,
         TuyaHTTPClient(
-            session=old_session(), http=http, credentials=TuyaCredentials("u", "p"), **options
+            session=old_session(),
+            http=http,
+            credentials=TuyaCredentials("u", "p"),
+            **options,
         ) as client,
     ):
 
@@ -297,7 +314,9 @@ async def test_async_cool_down(monkeypatch):
     def handler(request):
         form = {k: v[0] for k, v in parse_qs(request.content.decode()).items()}
         if reject[0] and form["a"] == TOKEN_API:
-            return httpx.Response(200, json={"success": False, "errorCode": "TEMPORARY"})
+            return httpx.Response(
+                200, json={"success": False, "errorCode": "TEMPORARY"}
+            )
         return server(request)
 
     async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as http:

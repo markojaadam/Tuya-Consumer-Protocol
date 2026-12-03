@@ -1,4 +1,7 @@
-"""Consumer API endpoints per data-center region. Only ``eu`` has been exercised live."""
+"""Consumer API endpoints per data-center region.
+
+Only ``eu`` has been exercised live.
+"""
 
 from __future__ import annotations
 
@@ -19,7 +22,9 @@ def resolve_api_url(region: str | None = None, api_url: str | None = None) -> st
             return REGIONS[region.lower()]
         except KeyError:
             known = ", ".join(sorted(REGIONS))
-            raise ValueError(f"Unknown region {region!r}; expected one of: {known}") from None
+            raise ValueError(
+                f"Unknown region {region!r}; expected one of: {known}"
+            ) from None
     assert api_url is not None  # exactly one of the two is set
     if not api_url.startswith("https://"):
         raise ValueError("api_url must use HTTPS")

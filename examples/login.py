@@ -7,7 +7,9 @@ from tuya_consumer import REGIONS, authenticate
 
 parser = argparse.ArgumentParser()
 parser.add_argument("--username", required=True)
-parser.add_argument("--country-code", required=True, help="dialling code, e.g. 1, 44, 49")
+parser.add_argument(
+    "--country-code", required=True, help="dialling code, e.g. 1, 44, 49"
+)
 parser.add_argument("--region", required=True, choices=sorted(REGIONS))
 parser.add_argument("--session", default="tuya_session.json")
 args = parser.parse_args()

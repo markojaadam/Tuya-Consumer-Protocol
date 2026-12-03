@@ -12,7 +12,10 @@ def test_mqtt_credentials():
     assert cid.startswith("com.tuya.smart_mb_" + "a" * 44)
     assert cid.endswith("_PY123")
     assert MQTTEndpoint.from_user_info(
-        {"domain": {"mobileMqttsUrl": "mqtt.example.test", "mqttsPort": 8883}, "id": "uid"}
+        {
+            "domain": {"mobileMqttsUrl": "mqtt.example.test", "mqttsPort": 8883},
+            "id": "uid",
+        }
     ) == MQTTEndpoint("mqtt.example.test", 8883, "uid")
 
 
@@ -21,7 +24,12 @@ def test_home_device_parse():
     found = _devices(
         {
             "result": [
-                {"devId": "mydev", "localKey": "1" * 16, "name": "Thermostat", "productId": "p1"},
+                {
+                    "devId": "mydev",
+                    "localKey": "1" * 16,
+                    "name": "Thermostat",
+                    "productId": "p1",
+                },
                 {"devId": "nokey", "localKey": "<REDACTED>"},
                 {},
             ]

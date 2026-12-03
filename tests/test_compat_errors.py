@@ -35,7 +35,8 @@ def raising(kind):
 
 
 @pytest.mark.parametrize(
-    "kind", [httpx.ConnectError, httpx.ReadTimeout, httpx.ReadError, httpx.DecodingError]
+    "kind",
+    [httpx.ConnectError, httpx.ReadTimeout, httpx.ReadError, httpx.DecodingError],
 )
 def test_transport_failures_still_match_httpx(kind):
     expected = next(
@@ -52,7 +53,9 @@ def test_transport_failures_still_match_httpx(kind):
         call(raising(kind))
     assert isinstance(caught.value, TuyaConnectionError)
     assert isinstance(caught.value.__cause__, kind)
-    assert isinstance(caught.value, TimeoutError) is (expected is httpx.TimeoutException)
+    assert isinstance(caught.value, TimeoutError) is (
+        expected is httpx.TimeoutException
+    )
 
 
 def test_status_error_keeps_response():
@@ -79,7 +82,11 @@ def test_malformed_responses_are_still_api_errors(response, code):
 
 def test_api_errors_are_still_runtime_errors():
     with pytest.raises(RuntimeError):
-        call(lambda request: httpx.Response(200, json={"errorCode": "USER_SESSION_INVALID"}))
+        call(
+            lambda request: httpx.Response(
+                200, json={"errorCode": "USER_SESSION_INVALID"}
+            )
+        )
 
 
 def test_wrong_key_still_raises_invalid_tag():
@@ -100,7 +107,9 @@ def test_garbled_login_response_is_not_latched_as_a_rejected_password():
     session = TuyaSession.from_dict(V012_SESSION)
     with (
         httpx.Client(transport=httpx.MockTransport(handler)) as http,
-        TuyaHTTPClient(session=session, http=http, credentials=TuyaCredentials("u", "p")) as client,
+        TuyaHTTPClient(
+            session=session, http=http, credentials=TuyaCredentials("u", "p")
+        ) as client,
     ):
         for _ in range(2):
             with pytest.raises(TuyaAPIError) as caught:

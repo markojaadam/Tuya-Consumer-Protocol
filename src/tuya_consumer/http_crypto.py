@@ -54,7 +54,9 @@ def encrypt_post_data(payload: Any, key: bytes, *, nonce: bytes | None = None) -
     n = os.urandom(12) if nonce is None else nonce
     if len(n) != 12:
         raise ValueError("GCM nonce must have 12 bytes")
-    data = json.dumps(payload, separators=(",", ":"), ensure_ascii=False).encode("utf-8")
+    data = json.dumps(payload, separators=(",", ":"), ensure_ascii=False).encode(
+        "utf-8"
+    )
     return base64.b64encode(n + AESGCM(key).encrypt(n, data, None)).decode("ascii")
 
 
@@ -71,8 +73,17 @@ def decrypt_response_payload(encoded: str, key: bytes, *, gzipped: bool = False)
         raise
     except InvalidTag as exc:
         raise TuyaDecryptError("Could not decrypt the response payload") from exc
-    except (binascii.Error, OSError, EOFError, zlib.error, ValueError, TypeError) as exc:
-        raise TuyaProtocolError("Could not decrypt or parse the response payload") from exc
+    except (
+        binascii.Error,
+        OSError,
+        EOFError,
+        zlib.error,
+        ValueError,
+        TypeError,
+    ) as exc:
+        raise TuyaProtocolError(
+            "Could not decrypt or parse the response payload"
+        ) from exc
 
 
 def signed_canonical_string(params: dict[str, str]) -> str:

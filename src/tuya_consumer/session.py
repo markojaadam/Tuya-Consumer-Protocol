@@ -52,7 +52,9 @@ class TuyaSession:
         missing = [
             f.name
             for f in fields(cls)
-            if f.default is MISSING and f.default_factory is MISSING and f.name not in value
+            if f.default is MISSING
+            and f.default_factory is MISSING
+            and f.name not in value
         ]
         if missing:
             raise ValueError(f"Tuya session is missing: {', '.join(missing)}")
@@ -66,7 +68,7 @@ class TuyaSession:
         return asdict(self)
 
     def save(self, path: str | Path) -> None:
-        """Atomic write. The file is created with mode 0600 (not enforced on Windows)."""
+        """Atomic write, creating the file with mode 0600 (not enforced on Windows)."""
         dest = Path(path)
         dest.parent.mkdir(parents=True, exist_ok=True)
         temp = dest.with_name(f".{dest.name}.{uuid.uuid4().hex}.tmp")

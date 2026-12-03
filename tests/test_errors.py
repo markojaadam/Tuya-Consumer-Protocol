@@ -40,7 +40,9 @@ def _unreachable(request):
         (lambda request: httpx.Response(200, text="<html>"), TuyaProtocolError),
         (lambda request: httpx.Response(200, json=[1]), TuyaProtocolError),
         (
-            lambda request: httpx.Response(200, json={"t": 1, "sign": "bad", "result": "x"}),
+            lambda request: httpx.Response(
+                200, json={"t": 1, "sign": "bad", "result": "x"}
+            ),
             TuyaProtocolError,
         ),
     ],

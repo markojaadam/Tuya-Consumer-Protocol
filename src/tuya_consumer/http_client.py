@@ -97,7 +97,9 @@ def build_request(
         "client_id": client_id,
         "ch_key": ch_key,
     }
-    profile = replace(profile, **{name: value for name, value in overrides.items() if value})
+    profile = replace(
+        profile, **{name: value for name, value in overrides.items() if value}
+    )
     if (sid is None) != (ecode is None):
         raise ValueError("sid and ecode must be supplied together")
     info = client_info or ClientInfo()
@@ -124,7 +126,9 @@ def build_request(
         "cp": "gzip",
         "v": version,
         "deviceCoreVersion": profile.sdk_version,
-        "bizData": json.dumps(dict(profile.biz_data), ensure_ascii=False, separators=(",", ":")),
+        "bizData": json.dumps(
+            dict(profile.biz_data), ensure_ascii=False, separators=(",", ":")
+        ),
         "time": str(int(time.time()) if timestamp is None else timestamp),
     }
     if sid is not None:
@@ -197,7 +201,9 @@ class _BaseClient:
         auth_retry_after: float | None,
     ) -> None:
         if auth_retry_after is not None and not auth_retry_after > 0:
-            raise ValueError("auth_retry_after must be a positive number of seconds, or None")
+            raise ValueError(
+                "auth_retry_after must be a positive number of seconds, or None"
+            )
         if session is not None:
             if region is not None:
                 raise ValueError("The region comes from the session; do not pass both")
@@ -212,7 +218,9 @@ class _BaseClient:
             self.profile = profile or get_profile(session.profile)
         else:
             if region is None and api_url is None:
-                warn_legacy("Relying on the default EU endpoint is deprecated; pass region")
+                warn_legacy(
+                    "Relying on the default EU endpoint is deprecated; pass region"
+                )
                 api_url = DEFAULT_API_URL
             self.api_url = resolve_api_url(region, api_url)
             self.device_id = device_id or new_app_device_id()
@@ -251,7 +259,9 @@ class _BaseClient:
         )
         sdk = context.params["sdkVersion"]
         headers = {
-            "user-agent": f"Thing-UA=APP/Android/{context.params['appVersion']}/SDK/{sdk}",
+            "user-agent": (
+                f"Thing-UA=APP/Android/{context.params['appVersion']}/SDK/{sdk}"
+            ),
             "x-client-trace-id": context.params["requestId"],
             "content-type": "application/x-www-form-urlencoded",
             "accept-encoding": "gzip",
@@ -268,7 +278,8 @@ class _BaseClient:
         }
 
     def _latch_auth_failure(self, exc: TuyaAPIError) -> TuyaAuthError:
-        # A rejected login must not be repeated on every call: that risks an account lock.
+        # A rejected login must not be repeated on every call:
+        # that risks an account lock.
         self._auth_failure = TuyaAuthError(exc.api, exc.code)
         self._auth_failed_at = _clock()
         return self._auth_failure
@@ -348,12 +359,19 @@ class TuyaHTTPClient(_BaseClient):
                 self._on_session_updated(updated)
 
     def call(
-        self, api: str, version: str, *, payload: Any = None, session_required: bool = True
+        self,
+        api: str,
+        version: str,
+        *,
+        payload: Any = None,
+        session_required: bool = True,
     ) -> dict[str, Any]:
         """Call any API and return the decrypted response object."""
         retried = False
         while True:
-            session, context, headers, body = self._prepare(api, version, payload, session_required)
+            session, context, headers, body = self._prepare(
+                api, version, payload, session_required
+            )
             try:
                 response = self._http.post(self.api_url, headers=headers, content=body)
             except httpx.HTTPError as exc:
@@ -392,7 +410,8 @@ class AsyncTuyaHTTPClient(_BaseClient):
         http: httpx.AsyncClient | None = None,
         credentials: TuyaCredentials | None = None,
         auth_retry_after: float | None = DEFAULT_AUTH_RETRY_AFTER,
-        on_session_updated: Callable[[TuyaSession], Awaitable[None] | None] | None = None,
+        on_session_updated: Callable[[TuyaSession], Awaitable[None] | None]
+        | None = None,
     ) -> None:
         super().__init__(
             session=session,
@@ -436,14 +455,23 @@ class AsyncTuyaHTTPClient(_BaseClient):
                     await result
 
     async def call(
-        self, api: str, version: str, *, payload: Any = None, session_required: bool = True
+        self,
+        api: str,
+        version: str,
+        *,
+        payload: Any = None,
+        session_required: bool = True,
     ) -> dict[str, Any]:
         """Call any API and return the decrypted response object."""
         retried = False
         while True:
-            session, context, headers, body = self._prepare(api, version, payload, session_required)
+            session, context, headers, body = self._prepare(
+                api, version, payload, session_required
+            )
             try:
-                response = await self._http.post(self.api_url, headers=headers, content=body)
+                response = await self._http.post(
+                    self.api_url, headers=headers, content=body
+                )
             except httpx.HTTPError as exc:
                 raise _transport_error(api, exc) from exc
             try:

@@ -37,8 +37,14 @@ def test_region_or_url_but_not_both():
 
 
 def test_custom_profile_changes_identity_and_signature():
-    custom = replace(TUYA_SMART, name="custom", client_id="other", app_secrets=("x", "y"))
-    arguments: dict[str, Any] = {"device_id": "a" * 44, "request_id": "rid", "timestamp": 1}
+    custom = replace(
+        TUYA_SMART, name="custom", client_id="other", app_secrets=("x", "y")
+    )
+    arguments: dict[str, Any] = {
+        "device_id": "a" * 44,
+        "request_id": "rid",
+        "timestamp": 1,
+    }
     default = build_request("test.api", "1.0", **arguments)
     other = build_request("test.api", "1.0", profile=custom, **arguments)
     assert other.params["clientId"] == "other"

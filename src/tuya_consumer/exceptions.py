@@ -84,12 +84,18 @@ class TuyaHTTPConnectError(TuyaHTTPTransportError, httpx.ConnectError):
     """The HTTP connection could not be established."""
 
 
-class TuyaHTTPTimeoutError(TuyaHTTPTransportError, TuyaTimeoutError, httpx.TimeoutException):
+class TuyaHTTPTimeoutError(
+    TuyaHTTPTransportError, TuyaTimeoutError, httpx.TimeoutException
+):
     """The HTTP request timed out."""
 
 
 class TuyaHTTPStatusError(TuyaHTTPError, httpx.HTTPStatusError):
     """The server returned a non-success HTTP status; see ``response``."""
 
-    def __init__(self, message: str, *, request: httpx.Request, response: httpx.Response) -> None:
-        httpx.HTTPStatusError.__init__(self, message, request=request, response=response)
+    def __init__(
+        self, message: str, *, request: httpx.Request, response: httpx.Response
+    ) -> None:
+        httpx.HTTPStatusError.__init__(
+            self, message, request=request, response=response
+        )

@@ -54,7 +54,11 @@ def test_fixed_frame_vector():
 def test_decrypt_authenticates_header():
     frame = bytearray(
         encode_frame(
-            local_key=KEY, sequence=3, origin=4, protocol=4, data={"dps": {"2": "temporary"}}
+            local_key=KEY,
+            sequence=3,
+            origin=4,
+            protocol=4,
+            data={"dps": {"2": "temporary"}},
         )
     )
     frame[8] ^= 1

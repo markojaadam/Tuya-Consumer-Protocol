@@ -19,11 +19,15 @@ TOKEN_API = "smartlife.m.user.username.token.get"
 LOGIN_API = "smartlife.m.user.email.password.login"
 
 
-def _check_input(username: str, password: str, country_code: str, device_id: str | None) -> str:
+def _check_input(
+    username: str, password: str, country_code: str, device_id: str | None
+) -> str:
     if not username or not password:
         raise ValueError("Nonempty username and password are required")
     if not country_code:
-        raise ValueError("country_code is required (international dialling code, e.g. '1')")
+        raise ValueError(
+            "country_code is required (international dialling code, e.g. '1')"
+        )
     if device_id is None:
         return new_app_device_id()
     if not device_id:
@@ -31,7 +35,9 @@ def _check_input(username: str, password: str, country_code: str, device_id: str
     return device_id
 
 
-def _target(country_code: str | None, region: str | None, api_url: str | None) -> tuple[str, str]:
+def _target(
+    country_code: str | None, region: str | None, api_url: str | None
+) -> tuple[str, str]:
     """Resolve the country code and endpoint, including the v0.1.2 defaults."""
     if country_code is None:
         if region is not None:
@@ -39,7 +45,9 @@ def _target(country_code: str | None, region: str | None, api_url: str | None) -
         warn_legacy("Relying on the default country_code '36' is deprecated")
         country_code = DEFAULT_COUNTRY_CODE
     if region is None and api_url is None:
-        warn_legacy("Relying on the default EU endpoint is deprecated; pass region or api_url")
+        warn_legacy(
+            "Relying on the default EU endpoint is deprecated; pass region or api_url"
+        )
         api_url = DEFAULT_API_URL
     return country_code, resolve_api_url(region, api_url)
 
@@ -119,7 +127,11 @@ def authenticate(
     country_code, url = _target(country_code, region, api_url)
     device_id = _check_input(username, password, country_code, device_id)
     with TuyaHTTPClient(
-        api_url=url, device_id=device_id, profile=profile, client_info=client_info, http=http
+        api_url=url,
+        device_id=device_id,
+        profile=profile,
+        client_info=client_info,
+        http=http,
     ) as client:
         token = client.call(
             TOKEN_API,
@@ -158,7 +170,11 @@ async def async_authenticate(
     country_code, url = _target(country_code, region, api_url)
     device_id = _check_input(username, password, country_code, device_id)
     async with AsyncTuyaHTTPClient(
-        api_url=url, device_id=device_id, profile=profile, client_info=client_info, http=http
+        api_url=url,
+        device_id=device_id,
+        profile=profile,
+        client_info=client_info,
+        http=http,
     ) as client:
         token = await client.call(
             TOKEN_API,

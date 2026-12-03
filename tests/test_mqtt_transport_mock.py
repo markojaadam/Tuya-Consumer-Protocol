@@ -47,7 +47,9 @@ def inbound(client, dev_id="beok", payload=None):
 
 def test_connect_subscribe_inbound_and_publish(fake_paho):
     updates = []
-    client = make_client(on_update=lambda dev_id, frame: updates.append((dev_id, frame.dps)))
+    client = make_client(
+        on_update=lambda dev_id, frame: updates.append((dev_id, frame.dps))
+    )
     client.subscribe_device("beok", KEY)
     client.connect(timeout=0.2)
     assert client._mqtt.subscriptions[0][0] == "smart/mb/in/beok"
@@ -86,7 +88,9 @@ def test_blocking_calls_are_refused_inside_callbacks(fake_paho):
             client.update_session(make_session())
         outcomes.append(client.set_dps(dev_id, {"3": 1}, wait=False))
 
-    client = make_client(on_update=on_update, on_error=lambda *args: outcomes.append(args))
+    client = make_client(
+        on_update=on_update, on_error=lambda *args: outcomes.append(args)
+    )
     client.subscribe_device("beok", KEY)
     with client:
         inbound(client)

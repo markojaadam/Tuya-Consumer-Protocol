@@ -1,16 +1,16 @@
-import pytest
 import base64
 import hashlib
 import json
 from urllib.parse import parse_qs
 
 import httpx
+import pytest
 from cryptography.hazmat.primitives.asymmetric import rsa
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 
 from tuya_consumer import authenticate
-from tuya_consumer.http_crypto import derive_aes_key
 from tuya_consumer.auth import LOGIN_API, TOKEN_API
+from tuya_consumer.http_crypto import derive_aes_key
 
 
 def encrypted_envelope(obj, key):
@@ -18,7 +18,9 @@ def encrypted_envelope(obj, key):
     nonce = b"\xaa" * 12
     result = base64.b64encode(nonce + AESGCM(key).encrypt(nonce, data, None)).decode()
     timestamp = "1792313510"
-    sign = hashlib.md5(f"result={result}||t={timestamp}||{key.decode()}".encode()).hexdigest()
+    sign = hashlib.md5(
+        f"result={result}||t={timestamp}||{key.decode()}".encode()
+    ).hexdigest()
     return {"result": result, "sign": sign, "t": timestamp}
 
 
@@ -48,9 +50,18 @@ def test_two_fresh_authentications_have_different_device_ids():
         )
 
     assert sess1.device_id != sess2.device_id
-    assert [f["a"] for f in seen_requests] == [TOKEN_API, LOGIN_API, TOKEN_API, LOGIN_API]
-    assert seen_requests[0]["deviceId"] == seen_requests[1]["deviceId"] == sess1.device_id
-    assert seen_requests[2]["deviceId"] == seen_requests[3]["deviceId"] == sess2.device_id
+    assert [f["a"] for f in seen_requests] == [
+        TOKEN_API,
+        LOGIN_API,
+        TOKEN_API,
+        LOGIN_API,
+    ]
+    assert (
+        seen_requests[0]["deviceId"] == seen_requests[1]["deviceId"] == sess1.device_id
+    )
+    assert (
+        seen_requests[2]["deviceId"] == seen_requests[3]["deviceId"] == sess2.device_id
+    )
     assert "sid" not in seen_requests[1]
     assert "sid" not in seen_requests[3]
 
@@ -70,7 +81,9 @@ def test_explicit_app_identity_reused_by_new_login():
             if form["a"] == TOKEN_API
             else {"sid": "renewed-sid", "ecode": "renewed-ecode"}
         )
-        return httpx.Response(200, json=encrypted_envelope(obj, derive_aes_key(form["requestId"])))
+        return httpx.Response(
+            200, json=encrypted_envelope(obj, derive_aes_key(form["requestId"]))
+        )
 
     with httpx.Client(transport=httpx.MockTransport(handler)) as http:
         session = authenticate(
@@ -103,7 +116,9 @@ async def test_async_explicit_app_identity_reused_by_new_login():
             if form["a"] == TOKEN_API
             else {"sid": "renewed-sid", "ecode": "renewed-ecode"}
         )
-        return httpx.Response(200, json=encrypted_envelope(obj, derive_aes_key(form["requestId"])))
+        return httpx.Response(
+            200, json=encrypted_envelope(obj, derive_aes_key(form["requestId"]))
+        )
 
     async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as http:
         session = await async_authenticate(

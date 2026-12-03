@@ -1,6 +1,7 @@
 """MQTT application protocol 2.3 codec (the payload only, not the MQTT packet).
 
-Layout: ``b"2.3" | sequence u32 | origin u32 | reserved u8 | nonce 12 | ciphertext | tag 16``.
+Layout: ``b"2.3" | sequence u32 | origin u32 | reserved u8 | nonce 12 | ciphertext
+| tag 16``.
 The first 12 bytes are the AES-GCM additional authenticated data.
 """
 
@@ -79,7 +80,9 @@ def encode_frame(
         "protocol": protocol,
         "t": int(time.time()) if timestamp is None else timestamp,
     }
-    plaintext = json.dumps(message, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
+    plaintext = json.dumps(message, ensure_ascii=False, separators=(",", ":")).encode(
+        "utf-8"
+    )
     return header + n + AESGCM(_key_bytes(local_key)).encrypt(n, plaintext, header)
 
 
@@ -91,7 +94,9 @@ def decode_frame(payload: bytes, local_key: str | bytes) -> MQTT23Frame:
     sequence, origin = struct.unpack(">II", header[3:11])
     body = HEADER_LENGTH + NONCE_LENGTH
     try:
-        plaintext = AESGCM(key).decrypt(payload[HEADER_LENGTH:body], payload[body:], header)
+        plaintext = AESGCM(key).decrypt(
+            payload[HEADER_LENGTH:body], payload[body:], header
+        )
         message = json.loads(plaintext)
     except InvalidTag as exc:
         raise TuyaDecryptError("Could not decrypt the MQTT payload") from exc
@@ -104,7 +109,7 @@ def decode_frame(payload: bytes, local_key: str | bytes) -> MQTT23Frame:
 
 @dataclass
 class SandO:
-    """Per-client origin and incrementing sequence number (first value returned is 3)."""
+    """Per-client origin and incrementing sequence number (first returned is 3)."""
 
     origin: int = field(default_factory=lambda: secrets.randbelow(1_000_000) + 1_000)
     sequence: int = 2
@@ -113,6 +118,8 @@ class SandO:
     def next(self) -> tuple[int, int]:
         with self._lock:
             if self.sequence == 0xFFFFFFFF:
-                raise OverflowError("MQTT sequence exhausted: create a new SandO instance")
+                raise OverflowError(
+                    "MQTT sequence exhausted: create a new SandO instance"
+                )
             self.sequence += 1
             return self.sequence, self.origin

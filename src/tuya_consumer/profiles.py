@@ -81,7 +81,10 @@ TUYA_SMART = AppProfile(
         "93:21:9F:C2:73:E2:20:0F:4A:DE:E5:F7:19:1D:C6:56:"
         "BA:2A:2D:7B:2F:F5:D2:4C:D5:5C:4B:61:55:00:1E:40"
     ),
-    app_secrets=("f3hd7pet4p83kemjdf5wqsa5tavrv579", "5gdtanjtf38vyxkqh87cjwfcqjhvjjqa"),
+    app_secrets=(
+        "f3hd7pet4p83kemjdf5wqsa5tavrv579",
+        "5gdtanjtf38vyxkqh87cjwfcqjhvjjqa",
+    ),
     rsa_seed=bytes.fromhex("aafd12f659cae63489b479e5076ddec2f06cb58f"),
     biz_data={
         "brand": "google",
@@ -104,4 +107,6 @@ def get_profile(name: str) -> AppProfile:
     try:
         return _PROFILES[name]
     except KeyError:
-        raise ValueError(f"Unknown app profile {name!r}; call register_profile() first") from None
+        raise ValueError(
+            f"Unknown app profile {name!r}; call register_profile() first"
+        ) from None

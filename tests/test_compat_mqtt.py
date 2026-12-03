@@ -32,7 +32,9 @@ def deliver(client, dev_id="synthetic-device"):
 def test_register_connect_add_publish_close(fake_paho):
     frames, errors = [], []
     client = make_client(
-        on_update=lambda dev_id, frame: frames.append((dev_id, frame.protocol, frame.dps)),
+        on_update=lambda dev_id, frame: frames.append(
+            (dev_id, frame.protocol, frame.dps)
+        ),
         on_error=lambda dev_id, exc: errors.append((dev_id, exc)),
     )
     client.subscribe_device("synthetic-device", LOCAL_KEY)  # before connecting
@@ -43,7 +45,9 @@ def test_register_connect_add_publish_close(fake_paho):
 
     def subscribe_and_ack(topic, qos):
         rc, mid = original(topic, qos)
-        threading.Thread(target=broker.on_subscribe, args=(broker, None, mid, [1], None)).start()
+        threading.Thread(
+            target=broker.on_subscribe, args=(broker, None, mid, [1], None)
+        ).start()
         return rc, mid
 
     broker.subscribe = subscribe_and_ack

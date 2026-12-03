@@ -26,7 +26,12 @@ with TuyaHTTPClient(session=session) as http:
 
 
 def on_update(dev_id, frame):
-    print(dev_id, frame.sequence, frame.origin, json.dumps(frame.message, ensure_ascii=False))
+    print(
+        dev_id,
+        frame.sequence,
+        frame.origin,
+        json.dumps(frame.message, ensure_ascii=False),
+    )
 
 
 client = TuyaMQTTClient(

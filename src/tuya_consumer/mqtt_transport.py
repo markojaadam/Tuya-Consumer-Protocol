@@ -81,7 +81,8 @@ class TuyaMQTTClient:
             import paho.mqtt.client as mqtt
         except ImportError as exc:
             raise ImportError(
-                "Install the optional dependency: pip install 'tuya-consumer-protocol[mqtt]'"
+                "Install the optional dependency: "
+                "pip install 'tuya-consumer-protocol[mqtt]'"
             ) from exc
 
         self._mqtt_module = mqtt
@@ -201,7 +202,9 @@ class TuyaMQTTClient:
             subscription = self._subscriptions.get(dev_id) if dev_id else None
             if subscription is None:
                 return
-            if not reason_codes or any(getattr(rc, "value", rc) >= 128 for rc in reason_codes):
+            if not reason_codes or any(
+                getattr(rc, "value", rc) >= 128 for rc in reason_codes
+            ):
                 subscription.error = "MQTT SUBACK rejected"
             subscription.done.set()
         if subscription.error:
@@ -236,7 +239,9 @@ class TuyaMQTTClient:
         if was_connected and not self._closing:
             self._notify(self._on_disconnect_cb, str(reason_code))
 
-    def subscribe_device(self, dev_id: str, local_key: str, *, timeout: float = 15) -> None:
+    def subscribe_device(
+        self, dev_id: str, local_key: str, *, timeout: float = 15
+    ) -> None:
         """Register a device. When connected, wait for the SUBACK.
 
         When not connected, the subscription is made on the next (re)connect.
@@ -274,7 +279,9 @@ class TuyaMQTTClient:
         self._connack.clear()
         try:
             try:
-                self._mqtt.connect(self._endpoint.host, self._endpoint.port, keepalive=60)
+                self._mqtt.connect(
+                    self._endpoint.host, self._endpoint.port, keepalive=60
+                )
             except OSError as exc:
                 kind = (
                     TuyaMQTTConnectTimeoutError
@@ -312,7 +319,13 @@ class TuyaMQTTClient:
             self.connect(timeout=timeout)
 
     def publish_device(
-        self, dev_id: str, *, protocol: int, data: Any, timeout: float = 15, wait: bool = True
+        self,
+        dev_id: str,
+        *,
+        protocol: int,
+        data: Any,
+        timeout: float = 15,
+        wait: bool = True,
     ) -> tuple[int, int]:
         """Send one 2.3 frame and return ``(sequence, origin)``.
 
@@ -349,7 +362,12 @@ class TuyaMQTTClient:
         return sequence, origin
 
     def set_dps(
-        self, dev_id: str, dps: dict[str, Any], *, timeout: float = 15, wait: bool = True
+        self,
+        dev_id: str,
+        dps: dict[str, Any],
+        *,
+        timeout: float = 15,
+        wait: bool = True,
     ) -> tuple[int, int]:
         return self.publish_device(
             dev_id, protocol=5, data={"dps": dps}, timeout=timeout, wait=wait

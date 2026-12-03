@@ -52,7 +52,8 @@ class SyntheticServer:
         api, sid = form["a"], form.get("sid")
         if sid in self.expired:
             return httpx.Response(
-                200, json={"t": 1, "success": False, "errorCode": "USER_SESSION_INVALID"}
+                200,
+                json={"t": 1, "success": False, "errorCode": "USER_SESSION_INVALID"},
             )
         numbers = _PUBLIC.public_numbers()
         results = {
@@ -61,7 +62,10 @@ class SyntheticServer:
                 "publicKey": str(numbers.n),
                 "exponent": str(numbers.e),
             },
-            "smartlife.m.user.email.password.login": {"sid": "new-sid", "ecode": "new-ecode"},
+            "smartlife.m.user.email.password.login": {
+                "sid": "new-sid",
+                "ecode": "new-ecode",
+            },
             "m.life.home.space.list": [{"gid": 1}, {"gid": 2}],
             "m.life.my.group.device.list": [
                 {"devId": "synthetic-device", "localKey": LOCAL_KEY, "productId": "p"}

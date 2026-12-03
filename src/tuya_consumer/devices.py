@@ -33,7 +33,11 @@ def _result_list(response: dict[str, Any], what: str) -> list[Any]:
 
 def _home_ids(response: dict[str, Any]) -> list[int]:
     homes = _result_list(response, "home-list")
-    return list(dict.fromkeys(int(h["gid"]) for h in homes if isinstance(h, dict) and h.get("gid")))
+    return list(
+        dict.fromkeys(
+            int(h["gid"]) for h in homes if isinstance(h, dict) and h.get("gid")
+        )
+    )
 
 
 def _valid_key(value: Any) -> str | None:
@@ -89,12 +93,16 @@ async def async_list_devices(
 ) -> list[Device]:
     found: list[Device] = []
     for home_id in [gid] if gid is not None else await async_list_homes(client):
-        response = await client.call(GROUP_DEVICE_LIST_API, "2.2", payload={"gid": home_id})
+        response = await client.call(
+            GROUP_DEVICE_LIST_API, "2.2", payload={"gid": home_id}
+        )
         found.extend(_devices(response, home_id))
     return found
 
 
-def find_local_key(client: TuyaHTTPClient, device_id: str, *, gid: int | None = None) -> str:
+def find_local_key(
+    client: TuyaHTTPClient, device_id: str, *, gid: int | None = None
+) -> str:
     """Return a device's AES ``localKey``. Treat it as a secret.
 
     Homes are queried one at a time until the device is found.

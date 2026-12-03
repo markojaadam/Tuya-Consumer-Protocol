@@ -1,7 +1,7 @@
 """Unofficial Tuya Smart consumer API + MQTT 2.3 protocol toolkit."""
 
 from . import constants  # noqa: F401  (preloaded for v0.1.2 consumers)
-from .auth import authenticate, async_authenticate
+from .auth import async_authenticate, authenticate
 from .devices import (
     Device,
     async_discover_mqtt_endpoint,
@@ -17,13 +17,8 @@ from .exceptions import (
     TuyaAPIError,
     TuyaAuthError,
     TuyaConnectionError,
-    TuyaError,
-    TuyaProtocolError,
-    TuyaSessionInvalidError,
-    TuyaTimeoutError,
-)
-from .exceptions import (
     TuyaDecryptError,
+    TuyaError,
     TuyaHTTPConnectError,
     TuyaHTTPError,
     TuyaHTTPStatusError,
@@ -31,15 +26,18 @@ from .exceptions import (
     TuyaHTTPTransportError,
     TuyaMQTTConnectError,
     TuyaMQTTConnectTimeoutError,
+    TuyaProtocolError,
     TuyaRejectedError,
     TuyaResponseError,
+    TuyaSessionInvalidError,
+    TuyaTimeoutError,
 )
 from .http_client import AsyncTuyaHTTPClient, TuyaCredentials, TuyaHTTPClient
 from .http_crypto import (
     decrypt_response_payload,
     derive_aes_key,
-    encrypt_post_data,
     encrypt_password,
+    encrypt_post_data,
     sign_request,
     verify_response_signature,
 )

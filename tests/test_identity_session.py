@@ -9,7 +9,9 @@ from tuya_consumer.http_client import build_request
 
 
 def make_session(**fields):
-    return TuyaSession(api_url="https://a1.tuyaeu.com/api.json", country_code="1", **fields)
+    return TuyaSession(
+        api_url="https://a1.tuyaeu.com/api.json", country_code="1", **fields
+    )
 
 
 def test_new_ids_unique_format():
@@ -29,7 +31,9 @@ def test_client_auto_generates_identity_and_reuses_session():
 
 
 def test_session_file_preserves_identity_and_restricts_permissions(tmp_path):
-    session = make_session(sid="SID-SENSITIVE", ecode="ECODE-SENSITIVE", device_id="b" * 44)
+    session = make_session(
+        sid="SID-SENSITIVE", ecode="ECODE-SENSITIVE", device_id="b" * 44
+    )
     target = tmp_path / "subfolder" / "tuya_session.json"
     session.save(target)
     assert os.stat(target).st_mode & 0o777 == 0o600
