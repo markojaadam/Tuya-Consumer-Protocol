@@ -117,7 +117,9 @@ from dataclasses import replace
 
 from tuya_consumer import TUYA_SMART, ClientInfo, register_profile
 
-profile = replace(TUYA_SMART, name="my_app", client_id="...", app_secrets=("...", "..."))
+profile = replace(
+    TUYA_SMART, name="my_app", client_id="...", app_secrets=("...", "...")
+)
 register_profile(profile)  # needed again before loading a session saved with it
 info = ClientInfo(lang="de_DE", time_zone="Europe/Berlin")
 ```
@@ -141,16 +143,16 @@ Session files, passwords and `localKey` values are secrets. Never commit them or
 
 ## Development
 
+You need [uv](https://docs.astral.sh/uv/).
+
 ```bash
-pip install -e '.[dev]'
-ruff check src tests examples
-ruff format --check src tests examples
-ty check
-pytest
-python -m build
+uv sync
+uv run task check   # lint, types, format check, tests
 ```
 
-The QA workflow runs these on every branch push and pull request, and `ruff format src tests examples` fixes formatting. `ruff` and `ty` are pinned to a minor version so that a new release of either does not fail QA by surprise.
+Other tasks: `fmt` (format and fix lint), `test-one <path>` (one module on a single core), `test-cov` (fails below 80% coverage) and `test-cov-report` (HTML report in `cov_html/`).
+
+The QA workflow runs the same tasks on every branch push and pull request. `uv.lock` fixes the tool versions; run `uv lock --upgrade` to update them.
 
 To release, set `__version__` in `src/tuya_consumer/__init__.py`, commit, then push a matching `v` tag (for example `v0.2.0`). The release workflow runs the same QA, builds the wheel and attaches it to the GitHub release, creating the release if needed.
 

@@ -9,3 +9,6 @@ build/
 tuya_session.json
 *.session.json
 .env
+.coverage
+.coverage.*
+cov_html/

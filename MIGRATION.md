@@ -8,7 +8,7 @@ Most 0.1.2 code runs unchanged. No stored data needs converting.
 2. Build and install into the application's environment, then restart the application:
 
    ```bash
-   python -m build --wheel
+   uv build --wheel
    ```
 
    ```bash

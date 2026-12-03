@@ -30,7 +30,18 @@ Issues = "https://github.com/markojaadam/Tuya-Consumer-Protocol/issues"
 
 [project.optional-dependencies]
 mqtt = ["paho-mqtt>=2,<3"]
-dev = ["pytest>=8", "pytest-asyncio>=0.24", "build>=1.2", "ruff>=0.17,<0.18", "ty>=1.1,<1.2", "paho-mqtt>=2,<3"]
+
+[dependency-groups]
+dev = [
+    "paho-mqtt>=2,<3",
+    "pytest>=8",
+    "pytest-asyncio>=0.24",
+    "pytest-cov>=6",
+    "pytest-xdist>=3.6",
+    "ruff>=0.17,<0.18",
+    "taskipy>=1.14",
+    "ty>=1.1,<1.2",
+]
 
 [tool.setuptools.dynamic]
 version = {attr = "tuya_consumer.__version__"}
@@ -48,8 +59,35 @@ pythonpath = ["tests"]
 asyncio_default_fixture_loop_scope = "function"
 
 [tool.ruff]
+exclude = [".venv/**"]
+lint.select = [
+    "E", # pycodestyle
+    "W", # pycodestyle
+    "F", # pyflakes
+    "I", # isort
+    "UP", # pyupgrade
+    "PIE", # flake8-pie
+]
+line-length = 88
 target-version = "py310"
-line-length = 100
 
-[tool.ruff.lint]
-select = ["E4", "E7", "E9", "F"]
+[tool.ty.src]
+include = ["src/tuya_consumer"]
+
+[tool.ty.rules]
+# Same checks we had disabled under pyright
+invalid-argument-type = "ignore"        # reportArgumentType
+missing-union-attribute = "ignore"      # reportOptionalMemberAccess
+missing-attribute = "ignore"            # reportAttributeAccessIssue
+unused-type-ignore-comment = "error"
+
+[tool.taskipy.tasks]
+lint = "ruff check ."
+check_types = "ty check src/tuya_consumer"
+test-one = "pytest -s -vv"  # single-core test: more effective on running solo test modules
+test = "pytest -n auto -s -vv"
+test-cov-report = "pytest -n auto -s -vv --cov=tuya_consumer --cov-report html:cov_html"
+test-cov = "pytest -n auto -x -s -vv --cov=tuya_consumer --cov-fail-under=80 --no-cov-on-fail"
+check = "task lint && task check_types && task check_fmt && task test"
+check_fmt = "ruff format --check ."
+fmt = "ruff format . && ruff check . --fix"
