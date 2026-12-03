@@ -2,6 +2,7 @@
 
 import sys
 from types import ModuleType, SimpleNamespace
+from typing import Any
 
 import pytest
 
@@ -18,6 +19,9 @@ class FakeMessageInfo:
 
 class FakeClient:
     suback = [1]
+    # Assigned by the transport, as on a real paho client.
+    on_connect: Any
+    on_subscribe: Any
 
     def __init__(self, **kwargs):
         self.kwargs = kwargs
@@ -67,12 +71,13 @@ class FakeClient:
 
 @pytest.fixture
 def fake_paho(monkeypatch):
-    fake = ModuleType("paho.mqtt.client")
+    fake: Any = ModuleType("paho.mqtt.client")
     fake.CallbackAPIVersion = SimpleNamespace(VERSION2=object())
     fake.MQTTv311 = object()
     fake.MQTT_ERR_SUCCESS = 0
     fake.Client = type("Client", (FakeClient,), {})
-    paho, mqtt = ModuleType("paho"), ModuleType("paho.mqtt")
+    paho: Any = ModuleType("paho")
+    mqtt: Any = ModuleType("paho.mqtt")
     paho.mqtt, mqtt.client = mqtt, fake
     monkeypatch.setitem(sys.modules, "paho", paho)
     monkeypatch.setitem(sys.modules, "paho.mqtt", mqtt)

@@ -115,6 +115,7 @@ def test_sync_reauth_retries_once_and_notifies(signed_failure):
             response = client.call("test.api", "1.0")
             assert response["result"] == {"answer": 42}
             assert len(saved) == 1 and saved[0] == client.session
+            assert client.session is not None
             assert client.session.sid == "new-sid"
             assert client.session.device_id == old.device_id
             assert client.device_id == saved[0].device_id

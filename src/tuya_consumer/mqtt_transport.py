@@ -11,7 +11,7 @@ import logging
 import secrets
 import ssl
 import threading
-from collections.abc import Callable, Iterator
+from collections.abc import Callable, Generator
 from contextlib import contextmanager
 from typing import Any
 
@@ -134,7 +134,7 @@ class TuyaMQTTClient:
         return client
 
     @contextmanager
-    def _in_callback(self) -> Iterator[None]:
+    def _in_callback(self) -> Generator[None]:
         previous = getattr(self._callback_context, "active", False)
         self._callback_context.active = True
         try:
@@ -285,7 +285,8 @@ class TuyaMQTTClient:
             self._mqtt.loop_start()
             if not self._connack.wait(timeout):
                 raise TuyaTimeoutError("MQTT CONNACK timeout")
-            if self._connection_error:
+            # Set by the paho thread, which the type checker cannot see.
+            if self._connection_error:  # ty: ignore[redundant-condition]
                 raise TuyaRejectedError(self._connection_error)
             with self._lock:
                 subscriptions = list(self._subscriptions.values())

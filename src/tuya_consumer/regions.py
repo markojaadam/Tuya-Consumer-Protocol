@@ -20,6 +20,7 @@ def resolve_api_url(region: str | None = None, api_url: str | None = None) -> st
         except KeyError:
             known = ", ".join(sorted(REGIONS))
             raise ValueError(f"Unknown region {region!r}; expected one of: {known}") from None
+    assert api_url is not None  # exactly one of the two is set
     if not api_url.startswith("https://"):
         raise ValueError("api_url must use HTTPS")
     return api_url

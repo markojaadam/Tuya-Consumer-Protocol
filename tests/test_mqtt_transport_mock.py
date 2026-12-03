@@ -1,6 +1,7 @@
 """Offline tests of the MQTT transport."""
 
 from types import SimpleNamespace
+from typing import Any
 
 import pytest
 
@@ -19,7 +20,7 @@ KEY = "0123456789abcdef"
 
 
 def make_session(**changes):
-    fields = {
+    fields: dict[str, Any] = {
         "sid": "dummy-sid",
         "ecode": "dummy-ecode",
         "device_id": "a" * 44,

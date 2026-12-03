@@ -1,6 +1,7 @@
 """Regions, app profiles and session compatibility."""
 
 from dataclasses import replace
+from typing import Any
 
 import pytest
 
@@ -14,7 +15,7 @@ from tuya_consumer import (
 from tuya_consumer.http_client import build_request
 from tuya_consumer.regions import resolve_api_url
 
-FIELDS = {
+FIELDS: dict[str, Any] = {
     "sid": "sid",
     "ecode": "ecode",
     "device_id": "a" * 44,
@@ -37,7 +38,7 @@ def test_region_or_url_but_not_both():
 
 def test_custom_profile_changes_identity_and_signature():
     custom = replace(TUYA_SMART, name="custom", client_id="other", app_secrets=("x", "y"))
-    arguments = {"device_id": "a" * 44, "request_id": "rid", "timestamp": 1}
+    arguments: dict[str, Any] = {"device_id": "a" * 44, "request_id": "rid", "timestamp": 1}
     default = build_request("test.api", "1.0", **arguments)
     other = build_request("test.api", "1.0", profile=custom, **arguments)
     assert other.params["clientId"] == "other"

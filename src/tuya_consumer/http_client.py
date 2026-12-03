@@ -330,10 +330,12 @@ class TuyaHTTPClient(_BaseClient):
             if self.session is not failed:
                 return  # another caller already renewed it
             self._raise_if_auth_failed()
+            credentials = self._credentials
+            assert credentials is not None  # checked by the caller
             try:
                 updated = authenticate(
-                    self._credentials.username,
-                    self._credentials.password,
+                    credentials.username,
+                    credentials.password,
                     http=self._http,
                     **self._login_arguments(failed),
                 )
@@ -414,10 +416,12 @@ class AsyncTuyaHTTPClient(_BaseClient):
             if self.session is not failed:
                 return
             self._raise_if_auth_failed()
+            credentials = self._credentials
+            assert credentials is not None  # checked by the caller
             try:
                 updated = await async_authenticate(
-                    self._credentials.username,
-                    self._credentials.password,
+                    credentials.username,
+                    credentials.password,
                     http=self._http,
                     **self._login_arguments(failed),
                 )
