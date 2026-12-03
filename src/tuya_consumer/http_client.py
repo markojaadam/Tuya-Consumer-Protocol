@@ -18,6 +18,12 @@ import uuid
 
 import httpx
 
+from .exceptions import (
+    TuyaAPIError,
+    TuyaConnectionError,
+    TuyaProtocolError,
+    TuyaSessionInvalidError,
+)
 from .constants import (
     APP_VERSION, BIZ_DATA, CH_KEY, CLIENT_ID, DEFAULT_API_URL,
     SDK_VERSION,
@@ -28,19 +34,6 @@ from .http_crypto import (
 )
 from .identity import new_app_device_id
 from .session import TuyaSession
-
-
-class TuyaAPIError(RuntimeError):
-    """API protocol or server failure. Never includes SID/ECODE/postData."""
-
-    def __init__(self, api: str, code: str = "unknown") -> None:
-        self.api = api
-        self.code = code
-        super().__init__(f"Tuya API {api} failed (code={code})")
-
-
-class TuyaSessionInvalidError(TuyaAPIError):
-    """Consumer SID was revoked/expired; a fresh login is required."""
 
 
 @dataclass(frozen=True, repr=False)
@@ -130,13 +123,14 @@ def build_request(
 
 
 def parse_response(response: httpx.Response, context: RequestContext) -> dict[str, Any]:
-    response.raise_for_status()
+    if not response.is_success:
+        raise TuyaConnectionError(f"Tuya API {context.api}: HTTP {response.status_code}")
     try:
         envelope = response.json()
     except ValueError as exc:
-        raise TuyaAPIError(context.api, "NON_JSON_RESPONSE") from exc
+        raise TuyaProtocolError(f"Tuya API {context.api}: non-JSON response") from exc
     if not isinstance(envelope, dict):
-        raise TuyaAPIError(context.api, "INVALID_ENVELOPE")
+        raise TuyaProtocolError(f"Tuya API {context.api}: invalid envelope")
     if not all(field in envelope for field in ("t", "sign", "result")):
         # Authentication failures may arrive as plain, *unsigned* JSON (no
         # encrypted result/sign), unlike a successful API response.
@@ -147,7 +141,7 @@ def parse_response(response: httpx.Response, context: RequestContext) -> dict[st
         gzipped=response.headers.get("x-content-compress", "").lower() == "gzip",
     )
     if not isinstance(plain, dict):
-        raise TuyaAPIError(context.api, "INVALID_RESULT")
+        raise TuyaProtocolError(f"Tuya API {context.api}: invalid result")
     if plain.get("success") is not True:
         raise _response_error(context.api, plain)
     return plain
@@ -221,12 +215,15 @@ class TuyaHTTPClient:
                 client_id=session.client_id if session else CLIENT_ID,
                 ch_key=session.ch_key if session else CH_KEY,
             )
-            response = self._http.post(
-                self.api_url, headers=_headers(
-                    context.params["requestId"], context.params["appVersion"], context.params["sdkVersion"]
-                ),
-                content=urlencode(context.params).encode("ascii"),
-            )
+            try:
+                response = self._http.post(
+                    self.api_url, headers=_headers(
+                        context.params["requestId"], context.params["appVersion"], context.params["sdkVersion"]
+                    ),
+                    content=urlencode(context.params).encode("ascii"),
+                )
+            except httpx.HTTPError as exc:
+                raise TuyaConnectionError(f"Tuya API {api}: {type(exc).__name__}") from exc
             try:
                 return parse_response(response, context)
             except TuyaSessionInvalidError:
@@ -307,12 +304,15 @@ class AsyncTuyaHTTPClient:
                 client_id=session.client_id if session else CLIENT_ID,
                 ch_key=session.ch_key if session else CH_KEY,
             )
-            response = await self._http.post(
-                self.api_url, headers=_headers(
-                    context.params["requestId"], context.params["appVersion"], context.params["sdkVersion"]
-                ),
-                content=urlencode(context.params).encode("ascii"),
-            )
+            try:
+                response = await self._http.post(
+                    self.api_url, headers=_headers(
+                        context.params["requestId"], context.params["appVersion"], context.params["sdkVersion"]
+                    ),
+                    content=urlencode(context.params).encode("ascii"),
+                )
+            except httpx.HTTPError as exc:
+                raise TuyaConnectionError(f"Tuya API {api}: {type(exc).__name__}") from exc
             try:
                 return parse_response(response, context)
             except TuyaSessionInvalidError:

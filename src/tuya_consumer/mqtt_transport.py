@@ -11,6 +11,7 @@ import ssl
 import threading
 from typing import Any
 
+from .exceptions import TuyaConnectionError, TuyaTimeoutError
 from .mqtt23 import MQTT23Frame, SandO, decode_frame, encode_frame
 from .mqtt_auth import MQTTEndpoint, make_client_id, mqtt_password
 from .session import TuyaSession
@@ -132,7 +133,7 @@ class TuyaMQTTClient:
             if connected:
                 self._subscribe_locked(dev_id)
         if connected and not event.wait(timeout):
-            raise TimeoutError(self._connection_error or "MQTT SUBACK timeout")
+            raise TuyaTimeoutError(self._connection_error or "MQTT SUBACK timeout")
 
     def connect(self, *, timeout: float = 15) -> None:
         if self._started:
@@ -142,12 +143,12 @@ class TuyaMQTTClient:
             self._mqtt.connect(self._endpoint.host, self._endpoint.port, keepalive=60)
             self._mqtt.loop_start()
             if not self._connected.wait(timeout):
-                raise TimeoutError(self._connection_error or "MQTT CONNACK timeout")
+                raise TuyaTimeoutError(self._connection_error or "MQTT CONNACK timeout")
             with self._lock:
                 events = list(self._subscriptions.values())
             for event in events:
                 if not event.wait(timeout):
-                    raise TimeoutError(self._connection_error or "MQTT SUBACK timeout")
+                    raise TuyaTimeoutError(self._connection_error or "MQTT SUBACK timeout")
         except Exception:
             self.close()
             raise
@@ -161,7 +162,7 @@ class TuyaMQTTClient:
         MQTT PUBACK means broker receipt, not that the device applied the DP.
         """
         if not self._connected.is_set():
-            raise RuntimeError("MQTT not connected")
+            raise TuyaConnectionError("MQTT is not connected")
         with self._lock:
             local_key = self._keys.get(dev_id)
         if not local_key:
@@ -173,10 +174,10 @@ class TuyaMQTTClient:
         )
         info = self._mqtt.publish(f"smart/mb/out/{dev_id}", raw, qos=1, retain=False)
         if info.rc != self._mqtt_module.MQTT_ERR_SUCCESS:
-            raise RuntimeError(f"MQTT PUBLISH failed (rc={info.rc})")
+            raise TuyaConnectionError(f"MQTT PUBLISH failed (rc={info.rc})")
         info.wait_for_publish(timeout=timeout)
         if not info.is_published():
-            raise TimeoutError("MQTT PUBACK timeout")
+            raise TuyaTimeoutError("MQTT PUBACK timeout")
         return sequence, origin
 
     def set_dps(self, dev_id: str, dps: dict[str, Any], *, timeout: float = 15) -> tuple[int, int]:

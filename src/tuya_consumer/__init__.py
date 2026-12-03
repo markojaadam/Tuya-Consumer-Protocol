@@ -4,7 +4,11 @@ from .devices import (
     async_discover_mqtt_endpoint, async_find_local_key,
     discover_mqtt_endpoint, find_local_key,
 )
-from .http_client import AsyncTuyaHTTPClient, TuyaAPIError, TuyaCredentials, TuyaHTTPClient, TuyaSessionInvalidError
+from .exceptions import (
+    TuyaAPIError, TuyaConnectionError, TuyaError, TuyaProtocolError,
+    TuyaSessionInvalidError, TuyaTimeoutError,
+)
+from .http_client import AsyncTuyaHTTPClient, TuyaCredentials, TuyaHTTPClient
 from .http_crypto import (
     decrypt_response_payload, derive_aes_key, encrypt_post_data,
     encrypt_password, sign_request, verify_response_signature,
@@ -16,6 +20,7 @@ from .mqtt_transport import TuyaMQTTClient
 from .session import TuyaSession
 
 __all__ = [
+    "TuyaConnectionError", "TuyaError", "TuyaProtocolError", "TuyaTimeoutError",
     "AsyncTuyaHTTPClient", "MQTT23Frame", "MQTTEndpoint", "SandO",
     "TuyaAPIError", "TuyaCredentials", "TuyaHTTPClient", "TuyaMQTTClient", "TuyaSession", "TuyaSessionInvalidError",
     "async_authenticate", "async_discover_mqtt_endpoint", "async_find_local_key",

@@ -1,20 +1,23 @@
-"""Tuya consumer MQTT 2.3 protocol: 12-byte AAD header + GCM nonce + ciphertext/tag.
+"""MQTT application protocol 2.3 codec (the payload only, not the MQTT packet).
 
-Reconstructed from SDK classes qqqpdpb, qqdbbpp, qbpppdb and AesGcmUtil.
-Only the MQTT *application payload* is encoded here, not the MQTT PUBLISH packet.
+Layout: ``b"2.3" | sequence u32 | origin u32 | reserved u8 | nonce 12 | ciphertext | tag 16``.
+The first 12 bytes are the AES-GCM additional authenticated data.
 """
 from __future__ import annotations
 
-from dataclasses import dataclass, field
 import json
 import os
 import secrets
 import struct
-from threading import Lock
 import time
+from dataclasses import dataclass, field
+from threading import Lock
 from typing import Any
 
+from cryptography.exceptions import InvalidTag
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
+
+from .exceptions import TuyaProtocolError
 
 PREFIX = b"2.3"
 HEADER_LENGTH = 12
@@ -41,7 +44,7 @@ class MQTT23Frame:
     def protocol(self) -> int:
         value = self.message.get("protocol")
         if not isinstance(value, int) or isinstance(value, bool):
-            raise ValueError("Missing/invalid protocol number in decrypted MQTT JSON")
+            raise TuyaProtocolError("Missing/invalid protocol number in MQTT message")
         return value
 
     @property
@@ -61,7 +64,7 @@ def encode_frame(
     timestamp: int | None = None,
     nonce: bytes | None = None,
 ) -> bytes:
-    """Encode a full MQTT 2.3 payload. Optional nonce is for deterministic tests ONLY."""
+    """Encode one payload. Override ``nonce`` only in tests."""
     if not (0 <= sequence < 2**32 and 0 <= origin < 2**32):
         raise ValueError("sequence and origin must be uint32")
     if isinstance(protocol, bool) or not isinstance(protocol, int):
@@ -70,31 +73,36 @@ def encode_frame(
     n = os.urandom(NONCE_LENGTH) if nonce is None else nonce
     if len(n) != NONCE_LENGTH:
         raise ValueError("AES-GCM nonce must be exactly 12 bytes")
-    payload = {"data": data, "protocol": protocol, "t": int(time.time()) if timestamp is None else timestamp}
-    plaintext = json.dumps(payload, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
-    encrypted = AESGCM(_key_bytes(local_key)).encrypt(n, plaintext, header)
-    return header + n + encrypted
+    message = {
+        "data": data,
+        "protocol": protocol,
+        "t": int(time.time()) if timestamp is None else timestamp,
+    }
+    plaintext = json.dumps(message, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
+    return header + n + AESGCM(_key_bytes(local_key)).encrypt(n, plaintext, header)
 
 
 def decode_frame(payload: bytes, local_key: str | bytes) -> MQTT23Frame:
     if len(payload) < MIN_FRAME_LENGTH or payload[:3] != PREFIX:
-        raise ValueError("Unsupported or truncated Tuya MQTT 2.3 payload")
+        raise TuyaProtocolError("Unsupported or truncated Tuya MQTT 2.3 payload")
+    key = _key_bytes(local_key)
     header = payload[:HEADER_LENGTH]
     sequence, origin = struct.unpack(">II", header[3:11])
-    plaintext = AESGCM(_key_bytes(local_key)).decrypt(
-        payload[HEADER_LENGTH:HEADER_LENGTH + NONCE_LENGTH],
-        payload[HEADER_LENGTH + NONCE_LENGTH:],
-        header,
-    )
-    message = json.loads(plaintext)
+    body = HEADER_LENGTH + NONCE_LENGTH
+    try:
+        plaintext = AESGCM(key).decrypt(payload[HEADER_LENGTH:body], payload[body:], header)
+        message = json.loads(plaintext)
+    except (InvalidTag, ValueError) as exc:
+        raise TuyaProtocolError("Could not decrypt or parse the MQTT payload") from exc
     if not isinstance(message, dict):
-        raise ValueError("Tuya MQTT decrypted message is not a JSON object")
+        raise TuyaProtocolError("Decrypted MQTT message is not a JSON object")
     return MQTT23Frame(sequence, origin, message, header[11])
 
 
 @dataclass
 class SandO:
-    """Tuya per-client origin and sequence state (SDK SandO, 2 -> 3 -> 4...)."""
+    """Per-client origin and incrementing sequence number (first value returned is 3)."""
+
     origin: int = field(default_factory=lambda: secrets.randbelow(1_000_000) + 1_000)
     sequence: int = 2
     _lock: Lock = field(default_factory=Lock, repr=False, compare=False)

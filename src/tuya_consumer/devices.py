@@ -4,6 +4,7 @@ from __future__ import annotations
 from typing import Any
 
 from .constants import GROUP_DEVICE_LIST_API, HOME_LIST_API, USER_INFO_API
+from .exceptions import TuyaProtocolError
 from .http_client import AsyncTuyaHTTPClient, TuyaHTTPClient
 from .mqtt_auth import MQTTEndpoint
 
@@ -11,19 +12,19 @@ from .mqtt_auth import MQTTEndpoint
 def _homes(data: dict[str, Any]) -> list[int]:
     result = data.get("result")
     if not isinstance(result, list):
-        raise ValueError("Unexpected home-list result type")
+        raise TuyaProtocolError("Unexpected home-list result type")
     return [int(home["gid"]) for home in result if isinstance(home, dict) and home.get("gid")]
 
 
 def _local_key(devices: dict[str, Any], device_id: str) -> str | None:
     result = devices.get("result")
     if not isinstance(result, list):
-        raise ValueError("Unexpected group-device-list result type")
+        raise TuyaProtocolError("Unexpected group-device-list result type")
     for dev in result:
         if isinstance(dev, dict) and str(dev.get("devId")) == device_id:
             key = dev.get("localKey")
             if not isinstance(key, str) or len(key.encode("utf-8")) not in (16, 24, 32):
-                raise ValueError("Device returned missing/invalid localKey")
+                raise TuyaProtocolError("Device returned missing/invalid localKey")
             return key
     return None
 

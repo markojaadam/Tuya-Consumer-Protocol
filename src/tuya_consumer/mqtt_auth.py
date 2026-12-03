@@ -6,6 +6,8 @@ import hashlib
 import re
 from typing import Any
 
+from .exceptions import TuyaProtocolError
+
 
 @dataclass(frozen=True)
 class MQTTEndpoint:
@@ -17,14 +19,14 @@ class MQTTEndpoint:
     def from_user_info(cls, result: dict[str, Any]) -> MQTTEndpoint:
         domain = result.get("domain")
         if not isinstance(domain, dict):
-            raise ValueError("User info missing domain metadata")
+            raise TuyaProtocolError("User info missing domain metadata")
         host = domain.get("mobileMqttsUrl")
         uid = result.get("id")
         if not isinstance(host, str) or not host or not isinstance(uid, str) or not uid:
-            raise ValueError("User info missing MQTT endpoint and/or UID")
+            raise TuyaProtocolError("User info missing MQTT endpoint and/or UID")
         port = int(domain.get("mqttsPort", 8883))
         if port <= 0 or port > 65535:
-            raise ValueError("Invalid MQTT port")
+            raise TuyaProtocolError("Invalid MQTT port")
         return cls(host, port, uid)
 
 

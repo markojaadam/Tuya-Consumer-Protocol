@@ -1,7 +1,6 @@
 import pytest
-from cryptography.exceptions import InvalidTag
 
-from tuya_consumer import SandO, decode_frame, encode_frame
+from tuya_consumer import SandO, TuyaProtocolError, decode_frame, encode_frame
 
 KEY = "0123456789abcdef"
 
@@ -44,7 +43,7 @@ def test_decrypt_authenticates_header():
     frame = bytearray(encode_frame(local_key=KEY, sequence=3, origin=4, protocol=4,
                                   data={"dps": {"2": "temporary"}}))
     frame[8] ^= 1
-    with pytest.raises(InvalidTag):
+    with pytest.raises(TuyaProtocolError):
         decode_frame(bytes(frame), KEY)
 
 

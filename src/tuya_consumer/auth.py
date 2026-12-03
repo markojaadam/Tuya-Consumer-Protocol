@@ -12,6 +12,7 @@ from typing import Any
 import httpx
 
 from .constants import DEFAULT_API_URL, LOGIN_API, TOKEN_API
+from .exceptions import TuyaProtocolError
 from .http_client import AsyncTuyaHTTPClient, TuyaHTTPClient
 from .http_crypto import encrypt_password
 from .identity import new_app_device_id
@@ -21,17 +22,17 @@ from .session import TuyaSession
 def _token_fields(result: dict[str, Any]) -> tuple[str, str, str]:
     token = result.get("result")
     if not isinstance(token, dict):
-        raise ValueError("Login-token response is missing result")
+        raise TuyaProtocolError("Login-token response is missing result")
     for name in ("token", "publicKey", "exponent"):
         if not isinstance(token.get(name), (str, int)):
-            raise ValueError(f"Login-token response missing {name}")
+            raise TuyaProtocolError(f"Login-token response missing {name}")
     return str(token["token"]), str(token["publicKey"]), str(token["exponent"])
 
 
 def _finish_login(result: dict[str, Any], *, device_id: str, api_url: str, country_code: str) -> TuyaSession:
     auth = result.get("result")
     if not isinstance(auth, dict) or not auth.get("sid") or not auth.get("ecode"):
-        raise ValueError("Login result missing sid/ecode")
+        raise TuyaProtocolError("Login result missing sid/ecode")
     return TuyaSession(
         sid=str(auth["sid"]), ecode=str(auth["ecode"]),
         device_id=device_id, api_url=api_url, country_code=country_code,
