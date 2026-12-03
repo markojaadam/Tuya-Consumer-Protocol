@@ -19,6 +19,10 @@ class TuyaSessionInvalidError(TuyaAPIError):
     """The SID was revoked or has expired; a fresh login is required."""
 
 
+class TuyaAuthError(TuyaAPIError):
+    """Automatic re-login failed. No further attempts are made until credentials are replaced."""
+
+
 class TuyaProtocolError(TuyaError, ValueError):
     """A response or frame could not be verified, decrypted or parsed."""
 

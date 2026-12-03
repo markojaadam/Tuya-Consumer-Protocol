@@ -16,6 +16,7 @@ import httpx
 
 from .exceptions import (
     TuyaAPIError,
+    TuyaAuthError,
     TuyaConnectionError,
     TuyaProtocolError,
     TuyaSessionInvalidError,
@@ -169,6 +170,12 @@ class _BaseClient:
         self.session = session
         self.client_info = client_info or ClientInfo()
         self._credentials = credentials
+        self._auth_failure: TuyaAuthError | None = None
+
+    def set_credentials(self, credentials: TuyaCredentials | None) -> None:
+        """Replace the credentials and clear an earlier automatic-login failure."""
+        self._credentials = credentials
+        self._auth_failure = None
 
     def _prepare(
         self, api: str, version: str, payload: Any, session_required: bool
@@ -198,6 +205,15 @@ class _BaseClient:
             "profile": self.profile,
             "client_info": self.client_info,
         }
+
+    def _latch_auth_failure(self, exc: TuyaAPIError) -> TuyaAuthError:
+        # A rejected login must not be repeated on every call: that risks an account lock.
+        self._auth_failure = TuyaAuthError(exc.api, exc.code)
+        return self._auth_failure
+
+    def _raise_if_auth_failed(self) -> None:
+        if self._auth_failure is not None:
+            raise TuyaAuthError(self._auth_failure.api, self._auth_failure.code)
 
 
 class TuyaHTTPClient(_BaseClient):
@@ -234,10 +250,14 @@ class TuyaHTTPClient(_BaseClient):
         with self._reauth_lock:
             if self.session is not failed:
                 return  # another caller already renewed it
-            updated = authenticate(
-                self._credentials.username, self._credentials.password,
-                http=self._http, **self._login_arguments(failed),
-            )
+            self._raise_if_auth_failed()
+            try:
+                updated = authenticate(
+                    self._credentials.username, self._credentials.password,
+                    http=self._http, **self._login_arguments(failed),
+                )
+            except TuyaAPIError as exc:
+                raise self._latch_auth_failure(exc) from exc
             self.session = updated
             if self._on_session_updated is not None:
                 self._on_session_updated(updated)
@@ -302,10 +322,14 @@ class AsyncTuyaHTTPClient(_BaseClient):
         async with self._reauth_lock:
             if self.session is not failed:
                 return
-            updated = await async_authenticate(
-                self._credentials.username, self._credentials.password,
-                http=self._http, **self._login_arguments(failed),
-            )
+            self._raise_if_auth_failed()
+            try:
+                updated = await async_authenticate(
+                    self._credentials.username, self._credentials.password,
+                    http=self._http, **self._login_arguments(failed),
+                )
+            except TuyaAPIError as exc:
+                raise self._latch_auth_failure(exc) from exc
             self.session = updated
             if self._on_session_updated is not None:
                 result = self._on_session_updated(updated)

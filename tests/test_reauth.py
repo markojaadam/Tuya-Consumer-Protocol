@@ -16,7 +16,7 @@ from cryptography.hazmat.primitives.asymmetric import rsa
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 
 from tuya_consumer import (
-    AsyncTuyaHTTPClient, TuyaCredentials, TuyaHTTPClient, TuyaSession,
+    AsyncTuyaHTTPClient, TuyaAuthError, TuyaCredentials, TuyaHTTPClient, TuyaSession,
     TuyaSessionInvalidError,
 )
 from tuya_consumer.auth import LOGIN_API, TOKEN_API
@@ -189,3 +189,27 @@ async def test_async_no_credentials_rethrows_session_expired():
             with pytest.raises(TuyaSessionInvalidError):
                 await client.call("test.api", "1.0")
     assert server.counts == Counter({"test.api": 1})
+
+
+def test_rejected_login_is_not_repeated_until_credentials_change():
+    server = FakeTuyaServer()
+    reject = True
+
+    def handler(request):
+        form = {k: v[0] for k, v in parse_qs(request.content.decode()).items()}
+        if reject and form["a"] == TOKEN_API:
+            server.counts[TOKEN_API] += 1
+            return httpx.Response(200, json={"success": False, "errorCode": "BAD_PASSWORD"})
+        return server(request)
+
+    with httpx.Client(transport=httpx.MockTransport(handler)) as http, TuyaHTTPClient(
+        session=old_session(), http=http, credentials=TuyaCredentials("u", "wrong")
+    ) as client:
+        for _ in range(3):
+            with pytest.raises(TuyaAuthError):
+                client.call("test.api", "1.0")
+        assert server.counts[TOKEN_API] == 1
+
+        reject = False
+        client.set_credentials(TuyaCredentials("u", "right"))
+        assert client.call("test.api", "1.0")["result"] == {"answer": 42}

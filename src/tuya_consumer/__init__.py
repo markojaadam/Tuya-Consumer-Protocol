@@ -5,7 +5,7 @@ from .devices import (
     discover_mqtt_endpoint, find_local_key,
 )
 from .exceptions import (
-    TuyaAPIError, TuyaConnectionError, TuyaError, TuyaProtocolError,
+    TuyaAPIError, TuyaAuthError, TuyaConnectionError, TuyaError, TuyaProtocolError,
     TuyaSessionInvalidError, TuyaTimeoutError,
 )
 from .http_client import AsyncTuyaHTTPClient, TuyaCredentials, TuyaHTTPClient
@@ -22,6 +22,7 @@ from .regions import REGIONS
 from .session import TuyaSession
 
 __all__ = [
+    "TuyaAuthError",
     "REGIONS", "TUYA_SMART", "AppProfile", "ClientInfo", "get_profile", "register_profile",
     "TuyaConnectionError", "TuyaError", "TuyaProtocolError", "TuyaTimeoutError",
     "AsyncTuyaHTTPClient", "MQTT23Frame", "MQTTEndpoint", "SandO",
