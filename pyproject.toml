@@ -1,0 +1,42 @@
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "tuya-consumer-protocol"
+version = "0.1.2"
+description = "Unofficial Tuya Smart consumer HTTP et=3 and MQTT 2.3 protocol toolkit"
+readme = "README.md"
+requires-python = ">=3.10"
+license = "MIT"
+authors = [{name = "Community contributors"}]
+keywords = ["tuya", "mqtt", "home-assistant", "iot", "reverse-engineering"]
+classifiers = [
+  "Development Status :: 3 - Alpha",
+  "Programming Language :: Python :: 3",
+  "Programming Language :: Python :: 3.10",
+  "Programming Language :: Python :: 3.11",
+  "Programming Language :: Python :: 3.12",
+  "Programming Language :: Python :: 3.13",
+  "Programming Language :: Python :: 3.14",
+  "Topic :: Home Automation",
+]
+dependencies = ["cryptography>=41", "httpx>=0.26,<1"]
+
+[project.optional-dependencies]
+mqtt = ["paho-mqtt>=2,<3"]
+dev = ["pytest>=8", "build>=1.2", "ruff>=0.8", "paho-mqtt>=2,<3"]
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.setuptools.package-data]
+tuya_consumer = ["py.typed"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-ra"
+
+[tool.ruff]
+target-version = "py310"
+line-length = 100
