@@ -156,6 +156,8 @@ The QA workflow runs the same tasks on every branch push and pull request. `uv.l
 
 To release, set `__version__` in `src/tuya_consumer/__init__.py`, commit, then push a matching `v` tag (for example `v0.2.0`). The release workflow runs the same QA, builds the wheel and attaches it to the GitHub release, creating the release if needed.
 
+Changes to `main` go through a pull request with passing QA and an approval, and only admins can bypass that or create `v*` tags. The rules are in `.github/rulesets/`; `scripts/protect-repo.sh` applies them.
+
 ## License
 
 MIT. The license covers this code, not Tuya's services, trademarks or the app identifiers in `profiles.py`.
