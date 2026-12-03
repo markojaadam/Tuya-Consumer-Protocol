@@ -17,6 +17,8 @@ Alpha. The HTTP and MQTT cryptography was checked against a working capture of t
 
 Device-specific DP schemas and IR command formats are out of scope. The app metadata is tied to one app version, and login may stop working if Tuya changes it.
 
+Upgrading from 0.1.2? See [MIGRATION.md](MIGRATION.md).
+
 ## Install
 
 ```bash
@@ -34,7 +36,7 @@ session = authenticate("user@example.com", password, country_code="49", region="
 session.save("tuya_session.json")  # mode 0600; contains secrets
 ```
 
-`country_code` is the international dialling code of the account and `region` is its data center. Pass `api_url=` instead of `region=` for another endpoint. `python examples/login.py` does the same without putting the password in shell history.
+`country_code` is the international dialling code of the account and `region` is its data center. Pass `api_url=` instead of `region=` for another endpoint. For compatibility with 0.1.2, leaving all of them out selects `"36"` and `eu` with a `DeprecationWarning`. `python examples/login.py` does the same without putting the password in shell history.
 
 Every new login generates its own random app identity (`device_id`, not to be confused with an IoT device's `devId`), so it does not take over the phone app's session. The identity is saved with the session and reused. Processes that share one session file also share that identity; log in separately for each long-running client.
 
@@ -95,11 +97,12 @@ with client:
 
 - Callbacks run on paho's network thread. In asyncio programs hand off with `loop.call_soon_threadsafe(...)`.
 - Inside a callback, publish with `wait=False`; blocking calls raise `RuntimeError`.
+- `on_error(dev_id, exc)` reports messages that failed to decode or process. `on_connection_error(dev_id_or_None, exc)` reports refused connections and subscriptions.
 - `set_dps` returning means the broker received the message, not that the device applied it. Confirm with a later state update.
 
 ## Errors
 
-All library failures derive from `TuyaError`: `TuyaAPIError` (with `TuyaSessionInvalidError` and `TuyaAuthError`), `TuyaProtocolError` and `TuyaConnectionError` (with `TuyaTimeoutError`). Invalid arguments raise `ValueError`.
+All library failures derive from `TuyaError`: `TuyaAPIError` (with `TuyaSessionInvalidError` and `TuyaAuthError`), `TuyaProtocolError` and `TuyaConnectionError` (with `TuyaTimeoutError`). Invalid arguments raise `ValueError` or `TypeError`. Several classes also inherit from `RuntimeError`, `httpx` errors and other types for compatibility; see [MIGRATION.md](MIGRATION.md).
 
 ## Other apps and locales
 
