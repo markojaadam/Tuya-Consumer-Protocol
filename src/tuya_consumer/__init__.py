@@ -9,6 +9,17 @@ from .exceptions import (
     TuyaAPIError, TuyaAuthError, TuyaConnectionError, TuyaError, TuyaProtocolError,
     TuyaSessionInvalidError, TuyaTimeoutError,
 )
+from .exceptions import (
+    TuyaDecryptError,
+    TuyaHTTPConnectError,
+    TuyaHTTPError,
+    TuyaHTTPStatusError,
+    TuyaHTTPTimeoutError,
+    TuyaHTTPTransportError,
+    TuyaMQTTConnectError,
+    TuyaRejectedError,
+    TuyaResponseError,
+)
 from .http_client import AsyncTuyaHTTPClient, TuyaCredentials, TuyaHTTPClient
 from .http_crypto import (
     decrypt_response_payload, derive_aes_key, encrypt_post_data,
@@ -25,6 +36,15 @@ from .session import TuyaSession
 __version__ = "0.2.0"
 
 __all__ = [
+    "TuyaDecryptError",
+    "TuyaHTTPConnectError",
+    "TuyaHTTPError",
+    "TuyaHTTPStatusError",
+    "TuyaHTTPTimeoutError",
+    "TuyaHTTPTransportError",
+    "TuyaMQTTConnectError",
+    "TuyaRejectedError",
+    "TuyaResponseError",
     "AppProfile",
     "AsyncTuyaHTTPClient",
     "ClientInfo",

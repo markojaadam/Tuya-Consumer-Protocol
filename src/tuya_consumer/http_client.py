@@ -18,8 +18,13 @@ from ._compat import DEFAULT_API_URL, warn_legacy
 from .exceptions import (
     TuyaAPIError,
     TuyaAuthError,
-    TuyaConnectionError,
+    TuyaHTTPConnectError,
+    TuyaHTTPError,
+    TuyaHTTPStatusError,
+    TuyaHTTPTimeoutError,
+    TuyaHTTPTransportError,
     TuyaProtocolError,
+    TuyaResponseError,
     TuyaSessionInvalidError,
 )
 from .http_crypto import (
@@ -130,15 +135,30 @@ def _response_error(api: str, payload: dict[str, Any]) -> TuyaAPIError:
     return TuyaAPIError(api, code)
 
 
+def _transport_error(api: str, exc: httpx.HTTPError) -> TuyaHTTPError:
+    if isinstance(exc, httpx.TimeoutException):
+        kind: type[TuyaHTTPError] = TuyaHTTPTimeoutError
+    elif isinstance(exc, httpx.ConnectError):
+        kind = TuyaHTTPConnectError
+    elif isinstance(exc, httpx.TransportError):
+        kind = TuyaHTTPTransportError
+    else:
+        kind = TuyaHTTPError
+    return kind(f"Tuya API {api}: {type(exc).__name__}")
+
+
 def parse_response(response: httpx.Response, context: RequestContext) -> dict[str, Any]:
     if not response.is_success:
-        raise TuyaConnectionError(f"Tuya API {context.api}: HTTP {response.status_code}")
+        raise TuyaHTTPStatusError(
+            f"Tuya API {context.api}: HTTP {response.status_code}",
+            request=response.request, response=response,
+        )
     try:
         envelope = response.json()
     except ValueError as exc:
-        raise TuyaProtocolError(f"Tuya API {context.api}: non-JSON response") from exc
+        raise TuyaResponseError(context.api, "NON_JSON_RESPONSE") from exc
     if not isinstance(envelope, dict):
-        raise TuyaProtocolError(f"Tuya API {context.api}: invalid envelope")
+        raise TuyaResponseError(context.api, "INVALID_ENVELOPE")
     if not all(name in envelope for name in ("t", "sign", "result")):
         # Failures such as an expired SID arrive as plain, unsigned JSON.
         raise _response_error(context.api, envelope)
@@ -148,7 +168,7 @@ def parse_response(response: httpx.Response, context: RequestContext) -> dict[st
         gzipped=response.headers.get("x-content-compress", "").lower() == "gzip",
     )
     if not isinstance(plain, dict):
-        raise TuyaProtocolError(f"Tuya API {context.api}: invalid result")
+        raise TuyaResponseError(context.api, "INVALID_RESULT")
     if plain.get("success") is not True:
         raise _response_error(context.api, plain)
     return plain
@@ -278,6 +298,8 @@ class TuyaHTTPClient(_BaseClient):
                     self._credentials.username, self._credentials.password,
                     http=self._http, **self._login_arguments(failed),
                 )
+            except TuyaProtocolError:
+                raise
             except TuyaAPIError as exc:
                 raise self._latch_auth_failure(exc) from exc
             self.session = updated
@@ -294,7 +316,7 @@ class TuyaHTTPClient(_BaseClient):
             try:
                 response = self._http.post(self.api_url, headers=headers, content=body)
             except httpx.HTTPError as exc:
-                raise TuyaConnectionError(f"Tuya API {api}: {type(exc).__name__}") from exc
+                raise _transport_error(api, exc) from exc
             try:
                 return parse_response(response, context)
             except TuyaSessionInvalidError:
@@ -350,6 +372,8 @@ class AsyncTuyaHTTPClient(_BaseClient):
                     self._credentials.username, self._credentials.password,
                     http=self._http, **self._login_arguments(failed),
                 )
+            except TuyaProtocolError:
+                raise
             except TuyaAPIError as exc:
                 raise self._latch_auth_failure(exc) from exc
             self.session = updated
@@ -368,7 +392,7 @@ class AsyncTuyaHTTPClient(_BaseClient):
             try:
                 response = await self._http.post(self.api_url, headers=headers, content=body)
             except httpx.HTTPError as exc:
-                raise TuyaConnectionError(f"Tuya API {api}: {type(exc).__name__}") from exc
+                raise _transport_error(api, exc) from exc
             try:
                 return parse_response(response, context)
             except TuyaSessionInvalidError:

@@ -13,7 +13,12 @@ from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 from typing import Any
 
-from .exceptions import TuyaConnectionError, TuyaProtocolError, TuyaTimeoutError
+from .exceptions import (
+    TuyaConnectionError,
+    TuyaMQTTConnectError,
+    TuyaRejectedError,
+    TuyaTimeoutError,
+)
 from .mqtt23 import PREFIX, MQTT23Frame, SandO, decode_frame, encode_frame
 from .mqtt_auth import MQTTEndpoint, make_client_id, mqtt_password
 from .profiles import AppProfile, get_profile
@@ -39,7 +44,7 @@ class _Subscription:
         if not self.done.wait(timeout):
             raise TuyaTimeoutError("MQTT SUBACK timeout")
         if self.error:
-            raise TuyaConnectionError(self.error)
+            raise TuyaRejectedError(self.error)
 
 
 class TuyaMQTTClient:
@@ -252,12 +257,12 @@ class TuyaMQTTClient:
             try:
                 self._mqtt.connect(self._endpoint.host, self._endpoint.port, keepalive=60)
             except OSError as exc:
-                raise TuyaConnectionError(f"MQTT connect failed: {type(exc).__name__}") from exc
+                raise TuyaMQTTConnectError(f"MQTT connect failed: {type(exc).__name__}") from exc
             self._mqtt.loop_start()
             if not self._connack.wait(timeout):
                 raise TuyaTimeoutError("MQTT CONNACK timeout")
             if self._connection_error:
-                raise TuyaConnectionError(self._connection_error)
+                raise TuyaRejectedError(self._connection_error)
             with self._lock:
                 subscriptions = list(self._subscriptions.values())
             for subscription in subscriptions:
@@ -298,13 +303,10 @@ class TuyaMQTTClient:
         if local_key is None:
             raise KeyError("Register the device with subscribe_device() first")
         sequence, origin = self._sand_o.next()
-        try:
-            payload = encode_frame(
-                local_key=local_key, sequence=sequence, origin=origin,
-                protocol=protocol, data=data,
-            )
-        except TypeError as exc:
-            raise TuyaProtocolError("Data is not JSON serializable") from exc
+        payload = encode_frame(
+            local_key=local_key, sequence=sequence, origin=origin,
+            protocol=protocol, data=data,
+        )
         info = self._mqtt.publish(_OUT_PREFIX + dev_id, payload, qos=1, retain=False)
         if info.rc != self._mqtt_module.MQTT_ERR_SUCCESS:
             raise TuyaConnectionError(f"MQTT PUBLISH failed (rc={info.rc})")

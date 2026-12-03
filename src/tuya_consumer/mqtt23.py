@@ -17,7 +17,7 @@ from typing import Any
 from cryptography.exceptions import InvalidTag
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 
-from .exceptions import TuyaProtocolError
+from .exceptions import TuyaDecryptError, TuyaProtocolError
 
 PREFIX = b"2.3"
 HEADER_LENGTH = 12
@@ -92,7 +92,9 @@ def decode_frame(payload: bytes, local_key: str | bytes) -> MQTT23Frame:
     try:
         plaintext = AESGCM(key).decrypt(payload[HEADER_LENGTH:body], payload[body:], header)
         message = json.loads(plaintext)
-    except (InvalidTag, ValueError) as exc:
+    except InvalidTag as exc:
+        raise TuyaDecryptError("Could not decrypt the MQTT payload") from exc
+    except ValueError as exc:
         raise TuyaProtocolError("Could not decrypt or parse the MQTT payload") from exc
     if not isinstance(message, dict):
         raise TuyaProtocolError("Decrypted MQTT message is not a JSON object")

@@ -14,7 +14,7 @@ from typing import Any
 from cryptography.exceptions import InvalidTag
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 
-from .exceptions import TuyaProtocolError
+from .exceptions import TuyaDecryptError, TuyaProtocolError
 from .profiles import TUYA_SMART, AppProfile
 
 SIGNED_FIELDS = frozenset({
@@ -54,7 +54,9 @@ def decrypt_response_payload(encoded: str, key: bytes, *, gzipped: bool = False)
         return json.loads(raw)
     except TuyaProtocolError:
         raise
-    except (InvalidTag, binascii.Error, OSError, EOFError, zlib.error, ValueError, TypeError) as exc:
+    except InvalidTag as exc:
+        raise TuyaDecryptError("Could not decrypt the response payload") from exc
+    except (binascii.Error, OSError, EOFError, zlib.error, ValueError, TypeError) as exc:
         raise TuyaProtocolError("Could not decrypt or parse the response payload") from exc
 
 

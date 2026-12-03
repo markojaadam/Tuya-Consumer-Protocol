@@ -6,8 +6,8 @@ import pytest
 from tuya_consumer import (
     MQTTEndpoint,
     TuyaConnectionError,
+    TuyaDecryptError,
     TuyaMQTTClient,
-    TuyaProtocolError,
     TuyaSession,
     decode_frame,
     encode_frame,
@@ -119,7 +119,7 @@ def test_connection_callbacks_and_decode_errors(fake_paho):
     with pytest.raises(TuyaConnectionError):
         client.set_dps("beok", {"3": 1})
     client.close()
-    assert events == ["up", ("beok", TuyaProtocolError), "down"]
+    assert events == ["up", ("beok", TuyaDecryptError), "down"]
 
 
 def test_rejected_suback_fails_connect_immediately(fake_paho):
