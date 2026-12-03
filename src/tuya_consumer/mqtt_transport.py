@@ -6,6 +6,7 @@ because they could never complete.
 """
 from __future__ import annotations
 
+import logging
 import secrets
 import ssl
 import threading
@@ -25,7 +26,10 @@ from .profiles import AppProfile, get_profile
 from .session import TuyaSession
 
 MQTTUpdateCallback = Callable[[str, MQTT23Frame], None]
-ErrorCallback = Callable[["str | None", Exception], None]
+ErrorCallback = Callable[[str, Exception], None]
+ConnectionErrorCallback = Callable[["str | None", Exception], None]
+
+_LOGGER = logging.getLogger(__name__)
 
 _IN_PREFIX = "smart/mb/in/"
 _OUT_PREFIX = "smart/mb/out/"
@@ -50,8 +54,11 @@ class _Subscription:
 class TuyaMQTTClient:
     """Subscribe to device updates and publish commands.
 
-    ``on_error`` receives ``(dev_id_or_None, exception)``. ``on_disconnect``
-    receives the reason as text and is not called for ``close()``.
+    ``on_error(dev_id, exc)`` reports a message that could not be decoded or whose
+    ``on_update`` failed. ``on_connection_error(dev_id_or_None, exc)`` reports
+    refused connections and subscriptions and failing lifecycle callbacks; without
+    it these are logged. ``on_disconnect`` receives the reason as text and is not
+    called for ``close()``.
     """
 
     def __init__(
@@ -63,6 +70,7 @@ class TuyaMQTTClient:
         on_error: ErrorCallback | None = None,
         on_connect: Callable[[], None] | None = None,
         on_disconnect: Callable[[str], None] | None = None,
+        on_connection_error: ConnectionErrorCallback | None = None,
         client_suffix: str | None = None,
         profile: AppProfile | None = None,
         tls_context: ssl.SSLContext | None = None,
@@ -81,6 +89,7 @@ class TuyaMQTTClient:
         self._on_error = on_error
         self._on_connect_cb = on_connect
         self._on_disconnect_cb = on_disconnect
+        self._on_connection_error = on_connection_error
         self._profile = profile or get_profile(session.profile)
         self._tls_context = tls_context
         self._keys: dict[str, str] = {}
@@ -124,19 +133,26 @@ class TuyaMQTTClient:
 
     @contextmanager
     def _in_callback(self) -> Iterator[None]:
+        previous = getattr(self._callback_context, "active", False)
         self._callback_context.active = True
         try:
             yield
         finally:
-            self._callback_context.active = False
+            self._callback_context.active = previous
 
     def _refuse_in_callback(self, what: str) -> None:
         if getattr(self._callback_context, "active", False):
             raise RuntimeError(f"{what} would deadlock inside an MQTT callback")
 
-    def _report(self, dev_id: str | None, exc: Exception) -> None:
-        if self._on_error:
-            self._on_error(dev_id, exc)
+    def _report_connection(self, dev_id: str | None, exc: Exception) -> None:
+        if self._on_connection_error is None:
+            _LOGGER.warning("MQTT error (device %s): %s", dev_id, exc)
+            return
+        with self._in_callback():
+            try:
+                self._on_connection_error(dev_id, exc)
+            except Exception:
+                _LOGGER.exception("on_connection_error failed")
 
     def _notify(self, callback: Callable[..., None] | None, *args: Any) -> None:
         """Run a user callback without letting it kill paho's network thread."""
@@ -146,7 +162,7 @@ class TuyaMQTTClient:
             try:
                 callback(*args)
             except Exception as exc:
-                self._report(None, exc)
+                self._report_connection(None, exc)
 
     def _handle_connect(
         self, client: Any, userdata: Any, flags: Any, reason_code: Any, properties: Any
@@ -155,7 +171,7 @@ class TuyaMQTTClient:
             self._connection_error = f"MQTT CONNACK rejected: {reason_code}"
             self._connack.set()
             if self._started and not self._closing:
-                self._notify(self._on_error, None, TuyaConnectionError(self._connection_error))
+                self._report_connection(None, TuyaRejectedError(self._connection_error))
             return
         with self._lock:
             self._connection_error = None
@@ -187,7 +203,7 @@ class TuyaMQTTClient:
                 subscription.error = "MQTT SUBACK rejected"
             subscription.done.set()
         if subscription.error:
-            self._notify(self._on_error, dev_id, TuyaConnectionError(subscription.error))
+            self._report_connection(dev_id, TuyaRejectedError(subscription.error))
 
     def _handle_message(self, client: Any, userdata: Any, msg: Any) -> None:
         if not msg.topic.startswith(_IN_PREFIX):
@@ -203,7 +219,8 @@ class TuyaMQTTClient:
                 if self._on_update:
                     self._on_update(dev_id, frame)
             except Exception as exc:
-                self._report(dev_id, exc)
+                if self._on_error:
+                    self._on_error(dev_id, exc)
 
     def _handle_disconnect(
         self, client: Any, userdata: Any, flags: Any, reason_code: Any, properties: Any
@@ -335,7 +352,6 @@ class TuyaMQTTClient:
         )
 
     def close(self) -> None:
-        self._refuse_in_callback("close")
         self._closing = True
         if self._started:
             self._mqtt.disconnect()

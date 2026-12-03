@@ -78,7 +78,7 @@ def test_blocking_calls_are_refused_inside_callbacks(fake_paho):
         with pytest.raises(RuntimeError, match="deadlock"):
             client.set_dps(dev_id, {"3": 1})
         with pytest.raises(RuntimeError, match="deadlock"):
-            client.close()
+            client.update_session(make_session())
         outcomes.append(client.set_dps(dev_id, {"3": 1}, wait=False))
 
     client = make_client(on_update=on_update, on_error=lambda *args: outcomes.append(args))
