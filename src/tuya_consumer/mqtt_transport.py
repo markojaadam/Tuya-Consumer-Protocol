@@ -17,6 +17,7 @@ from typing import Any
 from .exceptions import (
     TuyaConnectionError,
     TuyaMQTTConnectError,
+    TuyaMQTTConnectTimeoutError,
     TuyaRejectedError,
     TuyaTimeoutError,
 )
@@ -274,7 +275,11 @@ class TuyaMQTTClient:
             try:
                 self._mqtt.connect(self._endpoint.host, self._endpoint.port, keepalive=60)
             except OSError as exc:
-                raise TuyaMQTTConnectError(f"MQTT connect failed: {type(exc).__name__}") from exc
+                kind = (
+                    TuyaMQTTConnectTimeoutError if isinstance(exc, TimeoutError)
+                    else TuyaMQTTConnectError
+                )
+                raise kind(f"MQTT connect failed: {type(exc).__name__}") from exc
             self._mqtt.loop_start()
             if not self._connack.wait(timeout):
                 raise TuyaTimeoutError("MQTT CONNACK timeout")

@@ -2,6 +2,7 @@
 import threading
 from types import SimpleNamespace
 
+import pytest
 from compat_helpers import LOCAL_KEY, V012_SESSION
 
 from tuya_consumer import (
@@ -100,3 +101,15 @@ def test_close_from_a_callback(fake_paho):
     client.connect()
     deliver(client)
     assert not client.connected and errors == []
+
+
+@pytest.mark.parametrize("kind", [OSError, ConnectionRefusedError, TimeoutError])
+def test_unreachable_broker_still_matches_oserror_and_timeout(fake_paho, kind):
+    def connect(self, *args, **kwargs):
+        raise kind("synthetic")
+
+    fake_paho.Client.connect = connect
+    with pytest.raises(OSError) as caught:
+        make_client().connect()
+    assert isinstance(caught.value, RuntimeError)
+    assert isinstance(caught.value, TimeoutError) is (kind is TimeoutError)

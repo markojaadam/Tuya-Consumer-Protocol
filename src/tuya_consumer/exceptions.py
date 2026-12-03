@@ -61,6 +61,10 @@ class TuyaMQTTConnectError(TuyaConnectionError, OSError):
     """The MQTT broker could not be reached (DNS, TCP or TLS failure)."""
 
 
+class TuyaMQTTConnectTimeoutError(TuyaMQTTConnectError, TuyaTimeoutError):
+    """Reaching the MQTT broker timed out."""
+
+
 class TuyaHTTPError(TuyaConnectionError, httpx.HTTPError):
     """An HTTP request failed."""
 

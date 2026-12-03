@@ -17,6 +17,7 @@ from .exceptions import (
     TuyaHTTPTimeoutError,
     TuyaHTTPTransportError,
     TuyaMQTTConnectError,
+    TuyaMQTTConnectTimeoutError,
     TuyaRejectedError,
     TuyaResponseError,
 )
@@ -36,6 +37,7 @@ from .session import TuyaSession
 __version__ = "0.2.0"
 
 __all__ = [
+    "TuyaMQTTConnectTimeoutError",
     "TuyaDecryptError",
     "TuyaHTTPConnectError",
     "TuyaHTTPError",
