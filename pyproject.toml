@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "tuya-consumer-protocol"
-version = "0.1.2"
+dynamic = ["version"]
 description = "Unofficial Tuya Smart consumer HTTP et=3 and MQTT 2.3 protocol toolkit"
 readme = "README.md"
 requires-python = ">=3.10"
@@ -25,7 +25,10 @@ dependencies = ["cryptography>=41", "httpx>=0.26,<1"]
 
 [project.optional-dependencies]
 mqtt = ["paho-mqtt>=2,<3"]
-dev = ["pytest>=8", "build>=1.2", "ruff>=0.8", "paho-mqtt>=2,<3"]
+dev = ["pytest>=8", "pytest-asyncio>=0.24", "build>=1.2", "ruff>=0.8", "paho-mqtt>=2,<3"]
+
+[tool.setuptools.dynamic]
+version = {attr = "tuya_consumer.__version__"}
 
 [tool.setuptools.packages.find]
 where = ["src"]
@@ -36,7 +39,11 @@ tuya_consumer = ["py.typed"]
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 addopts = "-ra"
+asyncio_default_fixture_loop_scope = "function"
 
 [tool.ruff]
 target-version = "py310"
 line-length = 100
+
+[tool.ruff.lint]
+select = ["E4", "E7", "E9", "F"]

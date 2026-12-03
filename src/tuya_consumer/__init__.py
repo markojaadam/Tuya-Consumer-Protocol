@@ -24,4 +24,4 @@ __all__ = [
     "encrypt_post_data", "find_local_key", "make_client_id", "mqtt_password",
     "new_app_device_id", "sign_request", "verify_response_signature",
 ]
-__version__ = "0.1.1"
+__version__ = "0.1.2"
