@@ -40,6 +40,10 @@ from .regions import resolve_api_url
 from .session import TuyaSession
 
 SESSION_INVALID_CODES = frozenset({"USER_SESSION_INVALID"})
+# Long enough that a wrong stored password is tried at most about 24 times a day.
+DEFAULT_AUTH_RETRY_AFTER = 3600.0
+
+_clock = time.monotonic  # replaced in tests
 
 
 @dataclass(frozen=True, repr=False)
@@ -185,7 +189,10 @@ class _BaseClient:
         profile: AppProfile | None,
         client_info: ClientInfo | None,
         credentials: TuyaCredentials | None,
+        auth_retry_after: float | None,
     ) -> None:
+        if auth_retry_after is not None and not auth_retry_after > 0:
+            raise ValueError("auth_retry_after must be a positive number of seconds, or None")
         if session is not None:
             if region is not None:
                 raise ValueError("The region comes from the session; do not pass both")
@@ -208,7 +215,9 @@ class _BaseClient:
         self.session = session
         self.client_info = client_info or ClientInfo()
         self._credentials = credentials
+        self._auth_retry_after = auth_retry_after
         self._auth_failure: TuyaAuthError | None = None
+        self._auth_failed_at = 0.0
 
     def set_credentials(self, credentials: TuyaCredentials | None) -> None:
         """Replace the credentials and clear an earlier automatic-login failure."""
@@ -251,11 +260,19 @@ class _BaseClient:
     def _latch_auth_failure(self, exc: TuyaAPIError) -> TuyaAuthError:
         # A rejected login must not be repeated on every call: that risks an account lock.
         self._auth_failure = TuyaAuthError(exc.api, exc.code)
+        self._auth_failed_at = _clock()
         return self._auth_failure
 
     def _raise_if_auth_failed(self) -> None:
-        if self._auth_failure is not None:
-            raise TuyaAuthError(self._auth_failure.api, self._auth_failure.code)
+        if self._auth_failure is None:
+            return
+        if (
+            self._auth_retry_after is not None
+            and _clock() - self._auth_failed_at >= self._auth_retry_after
+        ):
+            self._auth_failure = None  # cool-down over: allow one more attempt
+            return
+        raise TuyaAuthError(self._auth_failure.api, self._auth_failure.code)
 
 
 class TuyaHTTPClient(_BaseClient):
@@ -263,6 +280,8 @@ class TuyaHTTPClient(_BaseClient):
 
     Without a ``session``, pass ``region`` or ``api_url``. With ``credentials``,
     an expired session is renewed once and the failed request retried once.
+    If the renewal login is rejected, the next one is attempted no sooner than
+    ``auth_retry_after`` seconds later; ``None`` blocks it until ``set_credentials()``.
     """
 
     def __init__(
@@ -275,11 +294,13 @@ class TuyaHTTPClient(_BaseClient):
         client_info: ClientInfo | None = None,
         http: httpx.Client | None = None,
         credentials: TuyaCredentials | None = None,
+        auth_retry_after: float | None = DEFAULT_AUTH_RETRY_AFTER,
         on_session_updated: Callable[[TuyaSession], None] | None = None,
     ) -> None:
         super().__init__(
             session=session, region=region, api_url=api_url, device_id=device_id,
             profile=profile, client_info=client_info, credentials=credentials,
+            auth_retry_after=auth_retry_after,
         )
         self._http = http or httpx.Client(timeout=30, follow_redirects=False)
         self._owns_http = http is None
@@ -349,11 +370,13 @@ class AsyncTuyaHTTPClient(_BaseClient):
         client_info: ClientInfo | None = None,
         http: httpx.AsyncClient | None = None,
         credentials: TuyaCredentials | None = None,
+        auth_retry_after: float | None = DEFAULT_AUTH_RETRY_AFTER,
         on_session_updated: Callable[[TuyaSession], Awaitable[None] | None] | None = None,
     ) -> None:
         super().__init__(
             session=session, region=region, api_url=api_url, device_id=device_id,
             profile=profile, client_info=client_info, credentials=credentials,
+            auth_retry_after=auth_retry_after,
         )
         self._http = http or httpx.AsyncClient(timeout=30, follow_redirects=False)
         self._owns_http = http is None

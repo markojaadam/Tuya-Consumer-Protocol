@@ -68,7 +68,7 @@ api = TuyaHTTPClient(
 )
 ```
 
-The failed request is retried once, and concurrent requests share one login. If Tuya rejects the login, `TuyaAuthError` is raised and no further attempts are made until `set_credentials()` is called. Passwords are never written to the session.
+The failed request is retried once, and concurrent requests share one login. If Tuya rejects the login, `TuyaAuthError` is raised and no new attempt is made for an hour, so a wrong password cannot hammer the account. Change the cool-down with `auth_retry_after=` (seconds; `None` blocks until `set_credentials()`), which also clears it at once. Passwords are never written to the session.
 
 An MQTT client does not follow along by itself: call `mqtt_client.update_session(new)` from your own thread, not from an MQTT callback.
 

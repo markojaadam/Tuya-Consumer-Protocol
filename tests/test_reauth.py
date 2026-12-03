@@ -15,6 +15,7 @@ import pytest
 from cryptography.hazmat.primitives.asymmetric import rsa
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 
+from tuya_consumer import http_client
 from tuya_consumer import (
     AsyncTuyaHTTPClient, TuyaAuthError, TuyaCredentials, TuyaHTTPClient, TuyaSession,
     TuyaSessionInvalidError,
@@ -213,3 +214,76 @@ def test_rejected_login_is_not_repeated_until_credentials_change():
         reject = False
         client.set_credentials(TuyaCredentials("u", "right"))
         assert client.call("test.api", "1.0")["result"] == {"answer": 42}
+
+
+@pytest.mark.parametrize(("retry_after", "recovers"), [(3600.0, True), (None, False)])
+def test_rejected_login_is_retried_only_after_the_cool_down(monkeypatch, retry_after, recovers):
+    now = [1000.0]
+    monkeypatch.setattr(http_client, "_clock", lambda: now[0])
+    server = FakeTuyaServer()
+    reject = [True]
+
+    def handler(request):
+        form = {k: v[0] for k, v in parse_qs(request.content.decode()).items()}
+        if reject[0] and form["a"] == TOKEN_API:
+            server.counts[TOKEN_API] += 1
+            return httpx.Response(200, json={"success": False, "errorCode": "TEMPORARY"})
+        return server(request)
+
+    options = {} if retry_after == 3600.0 else {"auth_retry_after": retry_after}
+    with httpx.Client(transport=httpx.MockTransport(handler)) as http, TuyaHTTPClient(
+        session=old_session(), http=http, credentials=TuyaCredentials("u", "p"), **options
+    ) as client:
+        def rejected():
+            with pytest.raises(TuyaAuthError):
+                client.call("test.api", "1.0")
+
+        rejected()
+        now[0] += 3599
+        rejected()
+        assert server.counts[TOKEN_API] == 1
+
+        now[0] += 1  # still rejected: exactly one attempt, then a fresh cool-down
+        rejected()
+        rejected()
+        assert server.counts[TOKEN_API] == (2 if recovers else 1)
+
+        reject[0] = False
+        now[0] += 3600
+        if recovers:
+            assert client.call("test.api", "1.0")["result"] == {"answer": 42}
+        else:
+            rejected()
+
+
+@pytest.mark.asyncio
+async def test_async_cool_down(monkeypatch):
+    now = [0.0]
+    monkeypatch.setattr(http_client, "_clock", lambda: now[0])
+    server = FakeTuyaServer()
+    reject = [True]
+
+    def handler(request):
+        form = {k: v[0] for k, v in parse_qs(request.content.decode()).items()}
+        if reject[0] and form["a"] == TOKEN_API:
+            return httpx.Response(200, json={"success": False, "errorCode": "TEMPORARY"})
+        return server(request)
+
+    async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as http:
+        async with AsyncTuyaHTTPClient(
+            session=old_session(), http=http, credentials=TuyaCredentials("u", "p"),
+            auth_retry_after=60,
+        ) as client:
+            with pytest.raises(TuyaAuthError):
+                await client.call("test.api", "1.0")
+            reject[0] = False
+            with pytest.raises(TuyaAuthError):
+                await client.call("test.api", "1.0")
+            now[0] = 60
+            assert (await client.call("test.api", "1.0"))["result"] == {"answer": 42}
+
+
+@pytest.mark.parametrize("value", [0, -1, float("nan")])
+def test_cool_down_must_be_positive(value):
+    with pytest.raises(ValueError):
+        TuyaHTTPClient(session=old_session(), auth_retry_after=value)

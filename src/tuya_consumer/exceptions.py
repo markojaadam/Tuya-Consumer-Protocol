@@ -27,7 +27,10 @@ class TuyaSessionInvalidError(TuyaAPIError):
 
 
 class TuyaAuthError(TuyaAPIError):
-    """Automatic re-login failed. No further attempts are made until credentials are replaced."""
+    """Automatic re-login was rejected.
+
+    Raised without a new attempt until the cool-down ends or credentials are replaced.
+    """
 
 
 class TuyaProtocolError(TuyaError, ValueError):

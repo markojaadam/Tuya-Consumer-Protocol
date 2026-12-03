@@ -44,7 +44,7 @@ The second integration calls only methods of the first and has no direct depende
 
 These are improvements of 0.2.0 that change behaviour. See [MIGRATION.md](../MIGRATION.md).
 
-- A rejected automatic login is not repeated. **This is the one with operational impact**: the known consumer does not call `set_credentials`, so after a rejection renewal stays off until restart.
+- A rejected automatic login is not repeated for one hour (`auth_retry_after`). **This is the one with operational impact**: after a temporary rejection the known consumer recovers on its first poll after the cool-down, instead of on the next poll.
 - Blocking MQTT calls inside callbacks raise instead of timing out.
 - Wildcard device IDs are refused.
 - HTTPS is required for every endpoint.

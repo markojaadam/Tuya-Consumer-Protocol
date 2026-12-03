@@ -21,7 +21,7 @@ Rollback is reinstalling the 0.1.2 wheel. Session data saved by 0.2.0 still load
 
 | Change | What to do |
 |---|---|
-| If Tuya **rejects an automatic re-login**, the client raises `TuyaAuthError` and stops trying. 0.1.2 retried on every call. This also applies if the rejection was temporary. | Call `client.set_credentials(...)` or recreate the client (restarting the application does that). |
+| If Tuya **rejects an automatic re-login**, the client raises `TuyaAuthError` and waits one hour before trying again. 0.1.2 retried on every call. | Nothing for temporary rejections. After fixing a password, call `client.set_credentials(...)` or recreate the client. Tune with `auth_retry_after=` (`None` never retries). |
 | Inside an MQTT callback, `publish_device`/`set_dps` with the default `wait=True`, `subscribe_device` while connected, `connect` and `update_session` raise `RuntimeError`. In 0.1.2 they blocked and timed out. | Publish with `wait=False`, or hand off to another thread or the event loop. |
 | `subscribe_device` rejects device IDs containing `/`, `+` or `#`. | Subscribe each device by its own ID. |
 | A client built **without a session** requires an HTTPS `api_url`. | Use HTTPS. |
