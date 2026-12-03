@@ -143,12 +143,16 @@ Session files, passwords and `localKey` values are secrets. Never commit them or
 
 ```bash
 pip install -e '.[dev]'
-pytest
 ruff check src tests examples
+ruff format --check src tests examples
+ty check
+pytest
 python -m build
 ```
 
-To release, set `__version__` in `src/tuya_consumer/__init__.py`, commit, then push a matching `v` tag (for example `v0.2.0`). The release workflow tests the code, builds the wheel and attaches it to the GitHub release, creating the release if needed.
+The QA workflow runs these on every branch push and pull request, and `ruff format src tests examples` fixes formatting. `ruff` and `ty` are pinned to a minor version so that a new release of either does not fail QA by surprise.
+
+To release, set `__version__` in `src/tuya_consumer/__init__.py`, commit, then push a matching `v` tag (for example `v0.2.0`). The release workflow runs the same QA, builds the wheel and attaches it to the GitHub release, creating the release if needed.
 
 ## License
 

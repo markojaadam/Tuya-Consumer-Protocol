@@ -30,7 +30,7 @@ Issues = "https://github.com/markojaadam/Tuya-Consumer-Protocol/issues"
 
 [project.optional-dependencies]
 mqtt = ["paho-mqtt>=2,<3"]
-dev = ["pytest>=8", "pytest-asyncio>=0.24", "build>=1.2", "ruff>=0.8", "paho-mqtt>=2,<3"]
+dev = ["pytest>=8", "pytest-asyncio>=0.24", "build>=1.2", "ruff>=0.17,<0.18", "ty>=1.1,<1.2", "paho-mqtt>=2,<3"]
 
 [tool.setuptools.dynamic]
 version = {attr = "tuya_consumer.__version__"}
