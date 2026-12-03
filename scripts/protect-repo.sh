@@ -15,8 +15,13 @@ gh api -X PUT "$api/actions/permissions" -F enabled=true -f allowed_actions=sele
 gh api -X PUT "$api/actions/permissions/selected-actions" \
   -F github_owned_allowed=true -F verified_allowed=false \
   -f 'patterns_allowed[]=astral-sh/setup-uv@*'
-gh api -X PUT "$api/actions/permissions/fork-pr-contributor-approval" \
-  -f approval_policy=all_external_contributors
+# GitHub accepts this setting only on public repositories.
+if [ "$(gh api "$api" --jq .private)" = true ]; then
+  echo "SKIPPED: approval for outside pull requests (run again once public)"
+else
+  gh api -X PUT "$api/actions/permissions/fork-pr-contributor-approval" \
+    -f approval_policy=all_external_contributors
+fi
 
 echo "== Rulesets"
 for file in .github/rulesets/*.json; do
